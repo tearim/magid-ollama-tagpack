@@ -1,0 +1,3 @@
+<<<INPUT %%NONCE%%
+%%INPUT%%
+INPUT %%NONCE%%>>>
