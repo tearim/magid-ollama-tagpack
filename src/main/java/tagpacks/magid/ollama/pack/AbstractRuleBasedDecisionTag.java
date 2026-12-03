@@ -16,6 +16,14 @@ import dev.langchain4j.model.chat.request.ResponseFormat;
 import dev.langchain4j.model.chat.request.ResponseFormatType;
 import dev.langchain4j.model.chat.request.json.*;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.decision.request.ChoiceQuestion;
+import dev.langchain4j.model.decision.request.DecisionRequest;
+import dev.langchain4j.model.decision.request.ScaleQuestion;
+import dev.langchain4j.model.decision.request.YesNoQuestion;
+import dev.langchain4j.model.decision.response.ChoiceAnswer;
+import dev.langchain4j.model.decision.response.DecisionAnswer;
+import dev.langchain4j.model.decision.response.ScaleAnswer;
+import dev.langchain4j.model.decision.response.YesNoAnswer;
 import dev.langchain4j.model.ollama.OllamaChatModel;
 import dev.langchain4j.model.ollama.OllamaChatRequestParameters;
 
@@ -262,14 +270,8 @@ public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
      */
     protected boolean updateSymbols(String raw, String receiver, Set<String> categories, Map<String, String> flags,
                                   Map<String, Assessment> assessments) {
-        JsonNode answer;
-        try {
-            answer = JSON.readTree(raw == null ? "" : raw);
-        } catch (JsonProcessingException e) {
-            return invalid("not JSON: " + e.getOriginalMessage());       // cut off or not JSON
-        }
-        if (answer == null || !answer.isObject()) return invalid("not a JSON object");
-        if (answer.size() != 1 + flags.size() + assessments.size()) return invalid("wrong number of keys");
+        JsonNode answer = parsedAnswer(raw, 1 + flags.size() + assessments.size());
+        if (answer == null) return false;
 
         Map<String, Object> values = new LinkedHashMap<>();             // receiver -> value, written at the end
         JsonNode category = answer.get("category");
@@ -278,6 +280,49 @@ public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
         }
         values.put(receiver, category.asText());
 
+        if (!readFlagsAndAssessments(answer, flags, assessments, values)) return false;
+        values.forEach((symbol, value) -> tagContext.symbols().set(symbol, value));
+        return true;
+    }
+
+    /**
+     * The model's answer as a JSON object with as many keys as the tag asked for; {@code null} (and the reason logged)
+     * if it isn't one.
+     *
+     * @param raw  the model's answer; {@code null} if there was none
+     * @param keys how many keys the answer must have: the tag's own, the flags' and the assessments'
+     */
+    protected JsonNode parsedAnswer(String raw, int keys) {
+        JsonNode answer;
+        try {
+            answer = JSON.readTree(raw == null ? "" : raw);
+        } catch (JsonProcessingException e) {
+            invalid("not JSON: " + e.getOriginalMessage());              // cut off or not JSON
+            return null;
+        }
+        if (answer == null || !answer.isObject()) {
+            invalid("not a JSON object");
+            return null;
+        }
+        if (answer.size() != keys) {
+            invalid("wrong number of keys");
+            return null;
+        }
+        return answer;
+    }
+
+    /**
+     * Checks the flags' and the assessments' values in a chat answer and puts each into {@code values} under its
+     * receiver; writes nothing.
+     *
+     * @param answer      the answer ({@link #parsedAnswer})
+     * @param flags       each flag's name and receiver
+     * @param assessments each assessment's name and what it allows
+     * @param values      receiver → value, filled here
+     * @return whether every value was valid (if not, the reason is logged)
+     */
+    protected boolean readFlagsAndAssessments(JsonNode answer, Map<String, String> flags,
+                                              Map<String, Assessment> assessments, Map<String, Object> values) {
         for (Map.Entry<String, String> flag : flags.entrySet()) {
             JsonNode value = answer.get(flag.getKey());
             if (value == null || !value.isBoolean()) return invalid("flag `" + flag.getKey() + "` is not true/false");
@@ -312,7 +357,45 @@ public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
                 }
             }
         }
-        values.forEach((symbol, value) -> tagContext.symbols().set(symbol, value));
+        return true;
+    }
+
+    /**
+     * Adds the flags (yes/no questions) and the assessments to a decision request: a range is a scale whose levels
+     * are numbers from min to max ({@link #scaleLevels}); one-of has no order, so it is a choice, not a scale.
+     */
+    protected void addFlagAndAssessmentQuestions(DecisionRequest.Builder request) {
+        for ( Map.Entry<String, String> entry:  assessments.entrySet() ) {
+            Assessment spec = assessmentSpecs.get(entry.getKey());
+            if ( spec.type().equals("one-of") ) {
+                request.question(entry.getKey(), ChoiceQuestion.from(entry.getValue(), spec.values()));
+            } else {
+                request.question(entry.getKey(), ScaleQuestion.from(entry.getValue(), scaleLevels(spec)));
+            }
+        }
+        // the flags: yes when the criterion holds
+        for ( Map.Entry<String, String> entry:  flags.entrySet() ) {
+            request.question(entry.getKey(), YesNoQuestion.from(entry.getValue()));
+        }
+    }
+
+    /**
+     * Reads a decision model's answer to a flag or an assessment ({@link #addFlagAndAssessmentQuestions}) into
+     * {@code values} under its receiver; writes nothing.
+     *
+     * @return {@code false} if {@code name} is no flag or assessment, or the answer is of the wrong kind
+     */
+    protected boolean readFlagOrAssessmentAnswer(String name, DecisionAnswer answer, Map<String, Object> values) {
+        Assessment spec = assessmentSpecs.get(name);
+        if ( flags.containsKey(name) && answer instanceof YesNoAnswer yesNo ) {
+            values.put(flagSymbolTargets.get(name), yesNo.isYes(YES_THRESHOLD));
+        } else if ( spec != null && spec.type().equals("one-of") && answer instanceof ChoiceAnswer choice ) {
+            values.put(spec.receiver(), choice.value());
+        } else if ( spec != null && !spec.type().equals("one-of") && answer instanceof ScaleAnswer scale ) {
+            values.put(spec.receiver(), scaleValue(spec, scale.mean()));
+        } else {
+            return false;
+        }
         return true;
     }
 

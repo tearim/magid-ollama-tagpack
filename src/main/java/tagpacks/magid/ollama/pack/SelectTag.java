@@ -5,13 +5,9 @@ import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
 import dev.langchain4j.model.decision.DecisionModel;
 import dev.langchain4j.model.decision.request.ChoiceQuestion;
 import dev.langchain4j.model.decision.request.DecisionRequest;
-import dev.langchain4j.model.decision.request.ScaleQuestion;
-import dev.langchain4j.model.decision.request.YesNoQuestion;
 import dev.langchain4j.model.decision.response.ChoiceAnswer;
 import dev.langchain4j.model.decision.response.DecisionAnswer;
 import dev.langchain4j.model.decision.response.DecisionResponse;
-import dev.langchain4j.model.decision.response.ScaleAnswer;
-import dev.langchain4j.model.decision.response.YesNoAnswer;
 
 import java.util.*;
 
@@ -89,22 +85,7 @@ public class SelectTag extends AbstractRuleBasedDecisionTag {
             mainChoice.option(entry.getKey(), entry.getValue() + defaultSuffix);
         }
         decisionRequestBuilder.question(MAIN_QUESTION,  mainChoice.build());
-
-        // the assessments: a range is a scale whose levels are numbers from min to max (scaleLevels); one-of has no
-        // order, so it is a choice, not a scale
-        for ( Map.Entry<String, String> entry:  assessments.entrySet() ) {
-            Assessment spec = assessmentSpecs.get(entry.getKey());
-            if ( spec.type().equals("one-of") ) {
-                decisionRequestBuilder.question(entry.getKey(), ChoiceQuestion.from(entry.getValue(), spec.values()));
-            } else {
-                decisionRequestBuilder.question(entry.getKey(), ScaleQuestion.from(entry.getValue(), scaleLevels(spec)));
-            }
-        }
-
-        // the flags: yes when the criterion holds
-        for ( Map.Entry<String, String> entry:  flags.entrySet() ) {
-            decisionRequestBuilder.question(entry.getKey(), YesNoQuestion.from(entry.getValue()));
-        }
+        addFlagAndAssessmentQuestions(decisionRequestBuilder);
         decisionRequest = decisionRequestBuilder.build();
     }
 
@@ -136,16 +117,9 @@ public class SelectTag extends AbstractRuleBasedDecisionTag {
         for ( Map.Entry<String, DecisionAnswer> key : response.answers().entrySet() ) {
             String name = key.getKey();
             DecisionAnswer answer = key.getValue();
-            Assessment spec = assessmentSpecs.get(name);
             if ( name.equals(MAIN_QUESTION) && answer instanceof ChoiceAnswer choice ) {
                 values.put(element.attribute("receiver"), choice.value());
-            } else if ( flags.containsKey(name) && answer instanceof YesNoAnswer yesNo ) {
-                values.put(flagSymbolTargets.get(name), yesNo.isYes(YES_THRESHOLD));
-            } else if ( spec != null && spec.type().equals("one-of") && answer instanceof ChoiceAnswer choice ) {
-                values.put(spec.receiver(), choice.value());
-            } else if ( spec != null && !spec.type().equals("one-of") && answer instanceof ScaleAnswer scale ) {
-                values.put(spec.receiver(), scaleValue(spec, scale.mean()));
-            } else {
+            } else if ( !readFlagOrAssessmentAnswer(name, answer, values) ) {
                 // a refusal (RefusalAnswer), a key the tag didn't ask, or an answer of the wrong kind
                 invalid("`" + name + "`: " + answer);
                 return;
