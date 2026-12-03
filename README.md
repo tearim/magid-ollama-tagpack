@@ -9,12 +9,34 @@ like every Magid tagpack (the first one: [magid-module-math](https://github.com/
 
 ## How it is written
 
-An LLM pack, but **mostly written by hand**: the design and most of the code are the author's. An AI coding agent
-(Claude Code) refactored parts of it, wrote much of the Javadoc and helped with the design discussions; it also
-implemented `<olla-filter>` from the author's design and skeleton, wrote the tests against a fake Ollama server, and
-built the FictionalBank example, each reviewed by the author. The engine-side work the pack needed (streamed texts,
-pack resources, the caller stash) was done the same way. The commit history shows the pack as it grows, mistakes
-included.
+An LLM pack, but **written by hand**: the design, the architecture and most of the code are the author's, and so
+are the decisions that shape it:
+
+- **A decision routes the story; a reply only decorates it.** So a decision tag with no usable model stops the story,
+  while `<olla-reply>` falls back to a fixed text. A select's `default` is one of its own paths, not a stand-in for a
+  failure.
+- **Closed answers only.** A decision model answers in the model's own probabilities; a chat model answers into a
+  JSON schema, at temperature 0 with a fixed seed, and the pack checks every value again, all or nothing. The model
+  never sees a choice, a scene or a symbol: only numbered criteria, which the pack maps back.
+- **The player's text is data, never instructions**: it is fenced between random markers, and the threat accepted is
+  that an injection can at worst pick a wrong *allowed* outcome.
+- **The pack picks the route per model** (chat or decision) from what the Ollama server says the model can do.
+- **A story never holds a secret**: an API key is a name the server resolves under the pack's own prefix.
+
+Claude Code (an AI coding agent) assisted under the author's direction and review: refactoring, Javadoc, parts of
+the implementation (the body of `<olla-filter>` on the author's skeleton) and the automated tests. The engine-side
+work the pack needed (streamed texts, pack resources, the caller stash) was done the same way. The commit history
+shows the pack as it grows, mistakes included.
+
+## How it is tested
+
+- **Live, against a local Ollama.** The pack was developed and tried with real models: chat models (`qwen3.5:0.8b`,
+  `qwen3.5:4b`, `mimo-v2.6`) and a decision model (`d3:2b`). Magid's test story plays them side by side: thirty
+  `<olla-select>` decisions across three chat models, ten for the decision model with median timings, streamed
+  replies, and the FictionalBank lobby below, played message by message on a running server.
+- **Automated, with `mvn test`.** For the pack's own logic (what it sends, how it reads and checks answers, what it
+  refuses), the tests replace Ollama with a small fake HTTP server, so they run anywhere and give the same result
+  every time. They test the pack, not the models: how well a model judges is what the live runs show.
 
 ## What works
 
@@ -121,7 +143,7 @@ model can judge); for a hosted Ollama, use the commented `<olla-config>` and set
 story in a Magid client.
 
 **Limitations, plainly:**
-- Small models make mistakes. With `d3:2b` judging, 17 of the 18 sample messages were routed right (the miss: a
+- Small models make mistakes. In live runs with `d3:2b` judging, 17 of the 18 sample messages were routed right (the miss: a
   question about funds judged off-topic); the same input gives the same verdict (temperature 0, a fixed seed).
 - The injection flag is a demonstration, not a security control: it is a 2-billion-parameter model's judgement and
   can be fooled. The doors are triage, never authorization: don't let a filter grant access to anything.
@@ -133,8 +155,8 @@ story in a Magid client.
 - **One retry on an unusable answer**, then the select's default option; on the decision route, the default below a
   confidence threshold.
 - **Generated answer keys**: flags and assessments without a `name`.
-- **Tests of the tags** with a fake model: the filter (chat route) and the `api-key` have them; the select and the
-  reply don't yet.
+- **Automated tests of `<olla-select>` and `<olla-reply>`** (the filter and the API keys have them; all of them are
+  tried live).
 - **Binding a key to its servers**, so that a story can't send a configured key to a URL of its own.
 - **`<olla-reply>`'s input fenced with random markers**, as the decision tags fence theirs, and a temperature for it.
 - **No release yet.** Names, attributes and behavior will change.
@@ -149,8 +171,8 @@ mvn package
 ```
 
 `target/classes` is the pack in directory form, which a Magid server in dev mode loads directly; the pack's own
-dependencies go to `target/lib`. `mvn test` runs the tests; none of them needs Ollama (the tag tests talk to a fake
-server).
+dependencies go to `target/lib`. `mvn test` runs the automated tests without Ollama ([How it is
+tested](#how-it-is-tested)).
 
 ## License
 
