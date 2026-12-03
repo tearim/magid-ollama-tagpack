@@ -1,0 +1,300 @@
+/* FictionalBank's virtual lobby (fictional-bank.xml): a parchment card by candlelight, teal doors that swing open,
+   speech-bubble sample messages. For the browser and React clients of Magid. */
+:root {
+    --panelling: #1c140f;      /* the background */
+    --parchment: #f3e9d2;      /* the scene card */
+    --ink: #2b211a;
+    --gold: #c8a24a;           /* candlelight: rules and buttons */
+    --gold-soft: rgba(200, 162, 74, 0.15);
+}
+
+main, .magid-outer-background {
+    background-color: var(--panelling) !important;
+    background-image:
+        radial-gradient(ellipse at 50% 0%, rgba(200, 162, 74, 0.18), transparent 60%),
+        repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 140px) !important;
+    color: var(--parchment);
+}
+
+* {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+}
+
+/* The questions. */
+b, strong {
+    color: #7a2e1d;
+}
+
+
+/* The narrator's own text from the model (the tower), and the credits. */
+.narration {
+    display: block;
+    font-style: italic;
+    color: #4a3b2e;
+    margin-bottom: 14px;
+}
+small {
+    color: #8a7a66;
+    font-size: 12px;
+}
+
+/* The choices: brass plates. */
+.magid-menu-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+}
+.magid-common-button {
+    color: var(--parchment);
+    background-color: var(--gold-soft);
+    border: 1px solid var(--gold);
+    border-radius: 3px !important;
+    padding: 9px 18px;
+    font-size: 15px;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+}
+.magid-common-button:hover {
+    color: var(--panelling);
+    background-color: var(--gold);
+}
+
+
+/* The clerk's streamed answer: the client wraps a reply that streams in <span class="magid-stream magid-stream-…">.
+   Warming up, the warm-up text breathes; receiving, a caret blinks after the words; finished, the text settles. */
+.magid-stream-warming-up {
+    font-style: italic;
+    animation: bank-breathe 1.8s ease-in-out infinite;
+}
+.magid-stream-receiving::after {
+    content: "8D";             /* ▍ */
+    margin-left: 1px;
+    color: var(--gold);
+    animation: bank-caret 0.9s steps(1) infinite;
+}
+.magid-stream-failed {
+    color: #9b3b2e;
+    font-style: italic;
+}
+@keyframes bank-breathe {
+    0%, 100% { opacity: 0.45; }
+    50%      { opacity: 0.9; }
+}
+@keyframes bank-caret {
+    0%   { opacity: 1; }
+    50%  { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .magid-stream-warming-up,
+    .magid-stream-receiving::after {
+        animation: none;
+    }
+}
+
+/* FictionalBank's lobby (scene "bank"). Its description holds two spans: .bank-lobby (the text and the clerk's
+   answer) and .bank-message (the message field). The description and the button row are unwrapped (display:
+   contents), so the text, the field and the buttons share one wrapping row, ordered: text, field, Send, the
+   departments' doors, the sample messages, back. The parchment card of .magid-menu-description moves to the whole
+   menu, as the unwrapped description has no box of its own; the clients' own CSS makes the menu a column
+   (flex-direction), so the row is set here. Scoped with :has(.bank-lobby), so no other scene changes. */
+.magid-menu-textarea:has(.bank-lobby) {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink);
+    font-size: 17px;
+    line-height: 1.65;
+    background-color: var(--parchment);
+    border: 1px solid var(--gold);
+    outline: 4px double rgba(200, 162, 74, 0.55);
+    outline-offset: 3px;
+    border-radius: 4px;
+    padding: 22px 26px;
+    margin: 14px 4px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.magid-menu-textarea:has(.bank-lobby) .magid-menu-description,
+.magid-menu-textarea:has(.bank-lobby) .magid-menu-buttons {
+    display: contents;
+}
+/* a line break between the doors and the sample messages: the unwrapped button row's own ::before */
+.magid-menu-textarea:has(.bank-lobby) .magid-menu-buttons::before {
+    content: "";
+    order: 4;
+    flex: 0 0 100%;
+    height: 0;
+}
+.bank-lobby {
+    order: 0;
+    flex: 0 0 100%;
+}
+.bank-message {
+    order: 1;
+    flex: 1 1 calc(100% - 140px);   /* the field and Send fill their row */
+    min-width: 0;
+    display: flex;
+}
+.bank-message .magid-input-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 4px 8px;
+    flex: 1;
+    min-width: 0;
+}
+.bank-message label {
+    font-weight: bold;
+    white-space: nowrap;
+}
+.bank-message .bank-message-field {
+    flex: 1;
+    min-width: 0;
+    min-height: 3.4em;            /* a text-area: two lines and a bit, taller if the player drags it */
+    resize: vertical;
+    line-height: 1.4;
+    padding: 9px 12px;
+    font: inherit;
+    font-size: 15px;
+    color: #2b211a;
+    background: #fffaf0;
+    border: 2px solid var(--gold);
+    border-radius: 6px;
+}
+.bank-message .bank-message-field:focus {
+    outline: none;
+    border-color: #2e6b4f;
+    box-shadow: 0 0 0 3px rgba(46, 107, 79, 0.25);
+}
+
+/* Send: beside the field, the one green button. */
+.magid-common-button.bank-send {
+    order: 2;
+    flex: 0 0 auto;
+    color: #fff;
+    background: #2e6b4f;
+    border-color: #1f4d38;
+    font-weight: bold;
+}
+.magid-common-button.bank-send:hover {
+    background: #3c8a66;
+    color: #fff;
+}
+
+/* The departments' doors: big, deep teal, on a line of their own (shown only after a send). Each swings open from its
+   top edge; they open one after another, 0.3 s apart, by their place among the visible buttons (Send is the first
+   child of the button row, so the first open door is the second, whichever department it is). */
+.magid-common-button.bank-dept {
+    order: 3;
+    flex: 1 1 calc(25% - 6px);      /* the open doors fill a row of their own */
+    padding: 16px 20px;
+    color: #f2fbff;
+    background: linear-gradient(to bottom, #1f5f7a, #12384a);
+    border: 2px solid #7cc4e0;
+    border-radius: 10px 10px 2px 2px !important;
+    font-size: 17px;
+    font-weight: bold;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    box-shadow: 0 3px 0 #0a2230, 0 0 14px rgba(124, 196, 224, 0.35);
+    transform-origin: top center;
+    animation: bank-door-open 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+}
+.magid-common-button.bank-dept:hover {
+    color: #0f2f3d;
+    background: #7cc4e0;
+}
+.magid-menu-buttons > .bank-dept:nth-child(3) { animation-delay: 0.3s; }
+.magid-menu-buttons > .bank-dept:nth-child(4) { animation-delay: 0.6s; }
+.magid-menu-buttons > .bank-dept:nth-child(5) { animation-delay: 0.9s; }
+@keyframes bank-door-open {
+    from {
+        opacity: 0;
+        transform: perspective(700px) rotateX(-80deg);
+    }
+    to {
+        opacity: 1;
+        transform: perspective(700px) rotateX(0deg);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .magid-common-button.bank-dept {
+        animation: none;
+    }
+}
+
+/* The sample messages: small speech chips, side by side. */
+.magid-common-button.bank-preset {
+    order: 5;
+    flex: 0 0 calc(25% - 6px);      /* four in a row (the gap is 8px) */
+    align-self: stretch;
+    padding: 5px 12px;
+    font-size: 13px;
+    font-style: italic;
+    letter-spacing: 0;
+    text-align: left;
+    white-space: normal;
+    color: #4a3b2e;
+    background: #f7f0de;
+    border: 1px solid #cdbd9a;
+    border-radius: 14px !important;
+}
+.magid-common-button.bank-preset:hover {
+    color: #22180f;
+    background: #efe2c0;
+}
+/* an injection attempt: suspicious red */
+.magid-common-button.bank-preset.bank-sus {
+    color: #7a2e22;
+    background: #fbe9e4;
+    border: 1px dashed #c0503a;
+}
+.magid-common-button.bank-preset.bank-sus:hover {
+    background: #f6d3ca;
+}
+.magid-common-button.bank-back {
+    order: 6;
+    flex: 0 0 auto;
+    padding: 5px 12px;
+    font-size: 13px;
+    background: transparent;
+    color: #8a7a66;
+    border: 1px solid #cdbd9a;
+}
+
+/* The clerk's answer, and what only a test shows (the hidden unit, the police). */
+.bank-reply {
+    display: block;
+    margin: 12px 0 4px;
+    padding: 8px 12px;
+    font-weight: bold;
+    color: #2e4a3b;
+    background: #eef5ef;
+    border-left: 4px solid #2e6b4f;
+}
+.bank-backstage-info,
+.bank-backstage {
+    display: block;
+    margin: 6px 0;
+    padding: 4px 10px;
+    border-left: 4px dashed #c0503a;
+    color: #7a2e22;
+    font-size: 14px;
+}
+@media (max-width: 640px) {
+    .magid-common-button.bank-preset {
+        flex-basis: calc(50% - 4px);
+    }
+    .magid-common-button.bank-dept {
+        flex-basis: calc(50% - 4px);
+    }
+    /* the label above the field, so that the field and Send keep one row */
+    .bank-message .magid-input-wrapper {
+        flex-wrap: wrap;
+    }
+    .bank-message label {
+        flex: 0 0 100%;
+    }
+}
