@@ -7,14 +7,15 @@ import dev.langchain4j.model.ollama.OllamaStreamingChatModel;
 
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
 
 /**
- * {@code <olla-config url="…" model="…" [id="…"] [guideline="…"] [stash-in="story|caller"] [timeout="…"]/>}:
- * configures an Ollama
- * chat model and keeps it where {@code <olla-reply>} finds it ({@link Utilities}).
+ * {@code <olla-config url="…" model="…" [id="…"] [guideline="…"] [stash-in="story|caller"] [timeout="…"]
+ * [max-retries="…"] [api-key="…"]/>}: configures an Ollama model (a chat model and its streaming twin, a decision
+ * model, or both, as the server says the model can) and keeps it where the other tags find it ({@link Utilities}).
  * <ul>
  *   <li>{@code url}: the Ollama server, e.g. {@code http://localhost:11434} (required);</li>
  *   <li>{@code model}: the model's name, e.g. {@code llama3} (required);</li>
@@ -32,6 +33,17 @@ import java.util.logging.Logger;
  *   may cover only the wait for the model's first words, not the whole answer; the server's
  *   {@code magid.streams.timeout} still ends any stream that stays open too long. Keep it generous: the first
  *   request after a pause loads the model, which can take seconds by itself.</li>
+ *   <li>{@code max-retries}: how often a failed request is sent again, a whole number; without it, the pack's setting
+ *   {@code max-retries} ({@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_MAX__RETRIES}), else 2; a value that isn't a whole
+ *   number is ignored. The chat model and the decision model get it; <b>the streaming twin doesn't</b>
+ *   ({@code OllamaStreamingChatModel} has no {@code maxRetries}), so a streamed {@code <olla-reply>} is never sent
+ *   again and shows its {@code fallback} on the first failure. Only a request that fails is retried (no answer, a
+ *   timeout, a server error, 429), never one the server refused (401, 403, 404, another 4xx) and never an answer
+ *   that arrived but is unusable (invalid JSON, outside the schema): a decision tag's own retry is for those. Each
+ *   attempt has the whole {@code timeout}, so a model that doesn't answer keeps the story waiting up to
+ *   {@code (max-retries + 1) × timeout}.</li>
+ *   <li>{@code api-key}: the <b>name</b> of the key a hosted Ollama needs, never the key itself; see "API keys"
+ *   below.</li>
  * </ul>
  * <p>
  * <b>Is the model there?</b> The tag first asks the server which models it has (once per server and session;
@@ -49,6 +61,88 @@ import java.util.logging.Logger;
  * </p>
  * An action tag ({@code <on-entry>}, an action): in a description it is skipped, as it prints nothing.
  *
+ * <h2>API keys</h2>
+ * <p>
+ * A local Ollama ({@code http://localhost:11434}) needs no key: leave {@code api-key} out. A hosted one (Ollama's cloud,
+ * {@code https://ollama.com}, or an Ollama behind a gateway that checks a bearer token) needs one for every chat and
+ * decision. A story is text that is served, copied, committed and shared, so it never holds the key: {@code api-key}
+ * names a key, and the server looks the name up in the pack's settings when the tag runs
+ * ({@link Utilities#checkAndSetApiKey}).
+ * </p>
+ * <p>
+ * <b>Where the server finds the key.</b> In the pack's settings ({@code TagContext.pluginProps()}), under the key
+ * {@code magid.plugin.magid-ollama-pack.<name>}, in Magid's usual order:
+ * </p>
+ * <ol>
+ *   <li>a system property: {@code -Dmagid.plugin.magid-ollama-pack.ollama-cloud=…};</li>
+ *   <li>the environment variable named after that key (upper case, {@code -} becomes {@code __}, {@code .} becomes
+ *   {@code _}): for the name {@code ollama-cloud}, {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_OLLAMA__CLOUD}. This is
+ *   the place for a key: the server's environment, e.g. a git-ignored {@code .env} that {@code magid start} and
+ *   Magid's dev Docker setup pass to the server, or a secret your host injects;</li>
+ *   <li>the pack's settings files, all named {@code magid-ollama-pack.properties}: the operator's, next to the pack in
+ *   the server's plugin directory; on a dev server, a dev entry's; then the pack's own defaults inside its jar. Fine
+ *   for settings such as {@code max-retries}, wrong for a key (see below).</li>
+ * </ol>
+ * <p>
+ * Because every name is looked up under the pack's own prefix, a story can only ever reach
+ * {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_*} variables: {@code api-key="AWS_SECRET_ACCESS_KEY"} looks for
+ * {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_AWS_SECRET_ACCESS_KEY}, never for the server's own secrets.
+ * </p>
+ * <p><b>Example.</b> The key in the server's environment, here through its {@code .env}:</p>
+ * <pre>{@code
+ * # .env next to the server: git-ignored, never committed
+ * MAGID_PLUGIN_MAGID__OLLAMA__PACK_OLLAMA__CLOUD=0123abcd...
+ * }</pre>
+ * <p>and in the story, a hosted model for the replies beside a local one for the decisions:</p>
+ * <pre>{@code
+ * <olla-config url="https://ollama.com" model="gpt-oss:20b" id="clerk" api-key="ollama-cloud" timeout="30s"/>
+ * <olla-config url="http://localhost:11434" model="qwen3.5:4b" id="judge"/>
+ * }</pre>
+ * <p>
+ * Several {@code <olla-config>}s, and several stories, may use the same name; a second hosted account is a second name
+ * ({@code api-key="team-b"} → {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_TEAM__B}).
+ * </p>
+ * <p>
+ * <b>What is sent.</b> {@code Authorization: Bearer <key>} with every request of that configuration's models: the
+ * chat model, its streaming twin and the decision model. The questions which models the server has and what they can
+ * do go without it ({@code /api/tags}, {@code /api/show}: ollama.com answers them without a key; checked 2026-12-03).
+ * </p>
+ * <p>
+ * <b>When it goes wrong.</b> A name that the settings don't have stops the story with "POSSIBLE API KEY LEAKAGE!": a
+ * name that resolves to nothing is most likely a key pasted into the story. The message never repeats the attribute's
+ * value, and nothing is sent. A key the server rejects (401, 403) is not retried ({@code max-retries} resends only
+ * failed requests): the request fails, and {@code <olla-reply>} shows its {@code fallback}.
+ * </p>
+ * <p>
+ * <b>A key in the story, for a quick local test only.</b> On a dev server ({@code magid.dev}) a key may stand in the
+ * attribute itself if the tag also says
+ * {@code i-know-that-i-might-leak-api-key-publicly-and-i-am-willing-to-take-the-risk="tRuEeE!"}, spelled exactly so.
+ * Every run logs a loud warning; anywhere else the tag refuses. Treat such a key as public: revoke it when the test is
+ * done. A named key wins over it (with a warning to delete the attribute).
+ * </p>
+ * <p><b>Do</b></p>
+ * <ul>
+ *   <li>keep keys in the server's environment, a git-ignored {@code .env}, or your host's secret store;</li>
+ *   <li>give each key a name that says whose it is ({@code ollama-cloud}, {@code team-b}) and reuse that name;</li>
+ *   <li>use a separate key per server (dev, staging, live), with a spending limit at the provider;</li>
+ *   <li>revoke a key at once if it ever appeared in a story, a log, a commit or a chat.</li>
+ * </ul>
+ * <p><b>Don't</b></p>
+ * <ul>
+ *   <li>paste a key into a story, a reference ({@code ^…}) or a symbol: a symbol can be printed, and stories are
+ *   served to players and copied by authors;</li>
+ *   <li>put a key into a file that is committed or shipped: the server's {@code magid.properties}, a
+ *   {@code magid-ollama-pack.properties} in a repository, or the pack's own defaults, which anyone with the jar can
+ *   read;</li>
+ *   <li>commit a story that carries the risk attribute, or use it on a server that others can reach.</li>
+ * </ul>
+ * <p>
+ * <b>Limits.</b> The guard protects keys from stories, not from code: any tagpack is Java the server trusts, and can
+ * read the environment. And the key goes to the {@code url} of the same {@code <olla-config>}: an author who may write
+ * stories on your server can name your key and their own URL. On a server that runs stories you don't trust,
+ * configure no keys there.
+ * </p>
+ *
  * @author Mark-Marion Gondelman (Creator)
  * @author JavaDocs: Claude Code (Model: claude-opus-5-5)
  * @author Refactoring: Claude Code (agentic refactoring)
@@ -56,6 +150,11 @@ import java.util.logging.Logger;
 @MagidXmlTag(target = "config", types = {SemanticType.DYNAMIC_GENERATOR})
 public class ConfigTag extends MagidTag {
     private static final Logger logger = Logger.getLogger(ConfigTag.class.getName());
+
+
+
+
+
     /**
      * Checks that the server has the model; if it does, builds the model and keeps it where {@code stash-in} says.
      * Keeps its status and guideline in the session's stash either way.
@@ -67,11 +166,22 @@ public class ConfigTag extends MagidTag {
      */
     @Override
     public Map<String, String> process(TagElement element, String context) {
+
+        Map<String, String> apiKeyMap = new HashMap<>();
+        if ( element.hasAttribute("api-key")) {
+            apiKeyMap = Utilities.checkAndSetApiKey(tagContext, element);
+        }
         if ( !element.hasAttribute("model")) {
             throw new MissingTagAttributeException(element, "model", "the model's name, e.g. llama3");
         }
         if ( !element.hasAttribute("url")) {
             throw new MissingTagAttributeException(element, "url", "the Ollama server, e.g. http://localhost:11434");
+        }
+        int maxRetries = Utilities.defaultMaxRetries(tagContext);
+        if ( element.hasAttribute("max-retries") ) {
+            try  {
+                maxRetries = Integer.parseInt(getAttributeAsString("max-retries"));
+            } catch (NumberFormatException _) {}
         }
         String url = getAttributeAsString("url");
         String where = Utilities.stashPrefix(getAttributeAsString("stash-in"));
@@ -103,13 +213,16 @@ public class ConfigTag extends MagidTag {
                 if (capabilities.contains("completion")) {
                     usableToPack = true;
                     Utilities.putModel(tagContext, where, modelMagidId, OllamaChatModel.builder()
+                            .customHeaders(apiKeyMap)
                             .modelName(model)
                             .baseUrl(url)
                             .timeout(timeoutDuration)
+                            .maxRetries(maxRetries)
                             .build());
                     Utilities.putModelAttribute(tagContext, modelMagidId, Constants.STATUS_ATTR, Constants.ModelStatus.OK.toString());
                     Utilities.putModelName(tagContext, modelMagidId, model);
                     Utilities.putStreamingModel(tagContext, where, modelMagidId, OllamaStreamingChatModel.builder()
+                            .customHeaders(apiKeyMap)
                             .modelName(model)
                             .baseUrl(url)
                             .timeout(timeoutDuration)
@@ -120,9 +233,11 @@ public class ConfigTag extends MagidTag {
                 if (capabilities.contains("decision")) {
                     usableToPack = true;
                     Utilities.putDecisionModel(tagContext, where, modelMagidId, OllamaDecisionModel.builder()
+                            .customHeaders(apiKeyMap)
                             .modelName(model)
                             .baseUrl(url)
                             .timeout(timeoutDuration)
+                            .maxRetries(maxRetries)
                             .build());
                     if (decisionOnly) {
                         Utilities.putModelName(tagContext, modelMagidId, model);

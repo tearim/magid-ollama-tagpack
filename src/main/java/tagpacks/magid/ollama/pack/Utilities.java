@@ -6,9 +6,7 @@ import dev.langchain4j.model.ollama.*;
 import dev.langchain4j.model.output.Response;
 
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 import java.util.logging.Logger;
 
 /**
@@ -45,9 +43,33 @@ public final class Utilities {
     private static final Logger logger = Logger.getLogger(Utilities.class.getName());
     /** The tag Ollama reads into a model name without one. */
     private static final String LATEST_TAG = ":latest";
+    /** How often a failed request is sent again when neither the tag nor the pack's settings say ({@link #defaultMaxRetries}). */
+    private static final int MAX_RETRIES_DEFAULT = 2;
+
+    /**
+     * The attribute that lets a dev server take a key written into the story itself ({@link #checkAndSetApiKey}). Long
+     * on purpose: nobody types it by accident, and it reads as the warning it is.
+     */
+    private static final String RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED = "i-know-that-i-might-leak-api-key-publicly-and-i-am-willing-to-take-the-risk";
 
     private Utilities() {}
 
+    /**
+     * The pack's setting {@code max-retries} ({@code -Dmagid.plugin.magid-ollama-pack.max-retries}, the environment
+     * variable {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_MAX__RETRIES}, or the pack's settings files), used when an
+     * {@code <olla-config>} has no {@code max-retries} of its own.
+     *
+     * @param ctx the tag's context
+     * @return the setting as a whole number; {@value #MAX_RETRIES_DEFAULT} if it isn't set or isn't a whole number
+     */
+    public static int defaultMaxRetries(TagContext ctx) {
+        String candidate = ctx.pluginProps().get("max-retries");
+        int result = MAX_RETRIES_DEFAULT;
+        try  {
+            result =  Integer.parseInt(candidate);
+        } catch (NumberFormatException _) {}
+        return result;
+    }
     // ─── personas ───────────────────────────────────────────────────────────
 
     /**
@@ -285,7 +307,10 @@ public final class Utilities {
             return;
         }
         try {
-            Response<List<OllamaModel>> models = OllamaModels.builder().baseUrl(url).build().availableModels();
+            Response<List<OllamaModel>> models = OllamaModels
+                    .builder()
+                    .baseUrl(url)
+                    .build().availableModels();
             List<String> serverNames = new ArrayList<>();
             for (OllamaModel model : models.content()) {
                 serverNames.add(model.getName());
@@ -432,5 +457,65 @@ public final class Utilities {
         if (t.endsWith("s"))  return Duration.ofMillis(Math.round(Double.parseDouble(t.substring(0, t.length() - 1).strip()) * 1000));
         if (t.endsWith("m"))  return Duration.ofSeconds(Math.round(Double.parseDouble(t.substring(0, t.length() - 1).strip()) * 60));
         return Duration.ofMillis(Long.parseLong(t));
+    }
+
+    /**
+     * The headers that carry an {@code <olla-config>}'s API key (how to set keys up: {@link ConfigTag}, "API keys").
+     * The {@code api-key} attribute names a key in the pack's settings ({@code TagContext.pluginProps()}: a system
+     * property, the environment, the pack's settings files), so the story never holds the key and can reach only the
+     * pack's own {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_*} variables.
+     * <ul>
+     *   <li>The name is set: the key goes out as {@code Authorization: Bearer <key>}. If the tag also carries the risk
+     *   attribute, a warning asks to delete it.</li>
+     *   <li>The name isn't set and the tag doesn't carry the risk attribute: the value looks like a key pasted into the
+     *   story, and the tag stops with "POSSIBLE API KEY LEAKAGE!". The message never repeats the value.</li>
+     *   <li>The name isn't set, the tag carries {@code i-know-that-i-might-leak-api-key-publicly-and-i-am-willing-to-take-the-risk="tRuEeE!"},
+     *   and this is a dev server: the attribute's value is taken as the key itself, with a loud warning on every
+     *   run. Off a dev server, or with another value, the tag stops.</li>
+     * </ul>
+     * Nothing here logs or prints a key.
+     *
+     * @param ctx     the tag's context: the pack's settings, whether this is a dev server
+     * @param element the {@code <olla-config>}, which has an {@code api-key}; {@code null} gives no headers
+     * @return {@code Authorization: Bearer <key>}, to be passed to every model of the configuration
+     * @throws TagException for a name that isn't set (unless the risk attribute allows a key in the story), or for
+     *                      the risk attribute off a dev server or with another value than {@code tRuEeE!}
+     */
+    static Map<String, String> checkAndSetApiKey(TagContext ctx, TagElement element) {
+        if ( element == null) return Map.of();
+        String candidate = ctx.pluginProps().get(element.attribute("api-key"));
+        Map<String, String> result = new HashMap<>();
+        if ( candidate.isEmpty()) {
+            if ( element.hasAttribute(RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED)) {
+                if ( !ctx.isDevMode() ) {
+                    throw new TagException("The attribute `" + RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED+ "` can be used only in DEV MODE", element);
+                }
+                String value = element.attribute(RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED);
+                if ( !value.equals("tRuEeE!")) {
+                    throw new TagException("If you are using `" + RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED+ "` in DEV MODE, to use it, the value of it must be set to `tRuEeE!`. You must be aware that you might be leaking your API keys.", element);
+                }
+                candidate = element.attribute("api-key");
+                logger.warning("!!! API KEY WRITTEN INTO THE STORY !!! <olla-config> at " + element.name() + " uses the api-key attribute as the key "
+                        + "itself, because `" + RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED + "` says so. Everything that reads the story can read this key: its file on "
+                        + "disk, the repository it is committed to, every backup and copy of the bundle, and anyone who can download the "
+                        + "story from this server. A key in a story must be treated as public: revoke it at the provider as soon as you're "
+                        + "done testing. This is only allowed on a dev server. The safe way: put the key into the environment or the "
+                        + ".env next to the server (MAGID_PLUGIN_MAGID__OLLAMA__PACK_<NAME>=<key>) and write api-key=\"<NAME>\" instead.");
+            } else {
+                throw new TagException("POSSIBLE API KEY LEAKAGE! `api-key` names no key in this pack's settings, so it looks like a key pasted into "
+                        + "the story. DIRECT API KEYS MUST NOT BE SUPPLIED IN THE ATTRIBUTE: put the key into the environment or the "
+                        + "server's .env as MAGID_PLUGIN_MAGID__OLLAMA__PACK_<NAME>=<key> and write api-key=\"<NAME>\". Only on a dev "
+                        + "server, and only for a key you will revoke, can you keep it in the story with "
+                        + RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED + "=\"tRuEeE!\".", element);
+            }
+
+
+        } else {
+            if ( element.hasAttribute(RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED)) {
+                logger.warning("You should delete `" + RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED+ "` attribute from your story. You're using a well-configured API KEY!");
+            }
+        }
+        result.put("Authorization", "Bearer " + candidate);
+        return result;
     }
 }
