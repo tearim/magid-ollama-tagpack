@@ -43,7 +43,7 @@ shows the pack as it grows, mistakes included.
 - **Several models at once.** `<olla-config>` names a model under an `id`; tags pick one with `model-id`, or use the
   default. A story can use a small fast model for decisions and a larger one for prose, or compare models on the
   same inputs. A configuration lives in the session's stash, or in the caller's stash so it follows the user from
-  session to session.
+  session to session ([Where models live](#where-models-live)).
 - **Chat models and decision models.** At config time the pack asks the Ollama server which models it has and what
   each can do (`completion`, `decision`), and calls each model the way it supports. Tested with chat models
   (`qwen3.5:0.8b`, `qwen3.5:4b`, `mimo-v2.6`) and a decision model (`d3:2b`).
@@ -72,6 +72,18 @@ shows the pack as it grows, mistakes included.
 
 - **Hosted models.** `api-key="name"` on `<olla-config>` names a key that the server keeps; the story never holds
   it ([API keys](#api-keys)). `max-retries` resends a failed request (not a streamed one).
+- **When Ollama isn't there.** An Ollama server that fails a few polls in a row is taken for dead for a while, across
+  the whole Magid server, so a story doesn't wait for it at every tag; one that comes back is found again without a
+  restart. The story decides what a missing model means: `<olla-config required="yes">` stops it with a clear
+  message, `receiver="…"` hands it the model's status (`NOT_FOUND`, `OK_STREAMING`, …) to branch on, and without
+  either it goes on and its replies show their fallbacks.
+
+```xml
+<olla-config url="http://localhost:11434" model="qwen3.5:4b" id="clerk" receiver="$clerk-status"/>
+<if really="$({clerk-status} == 'NOT_FOUND')">
+    <show>The clerk is out today; the doors still work.</show>
+</if>
+```
 
 Tags: `<olla-config>`, `<olla-persona>` (the persona a model speaks as), `<olla-reply>`, `<olla-select>` with
 `<olla-rule>`, `<olla-option>`, `<olla-flag>`, `<olla-assess>`, `<olla-filter>` with `<olla-for-choice>`, and
@@ -87,8 +99,42 @@ Tags: `<olla-config>`, `<olla-persona>` (the persona a model speaks as), `<olla-
     ([API keys](#api-keys)).
 - **Models:** any chat model works with every tag. A decision model (Ollama's `decision` capability, served at
   `/v1/systemone`) is optional: the decision tags use it when a configuration has one, and ask a chat model for a
-  JSON answer otherwise. If the server lacks a model, `<olla-config>` says so in its status, `<olla-reply>` shows its
-  `fallback`, and a decision tag stops the story (a decision routes the story, so it never goes on without one).
+  JSON answer otherwise. If the server lacks a model, `<olla-config>` says so in its status (and stops the story if
+  the model is `required`), `<olla-reply>` shows its `fallback`, and a decision tag stops the story (a decision routes
+  the story, so it never goes on without one).
+
+## Where models live
+
+The pack keeps what it learns in three places, each chosen for what it holds.
+
+- **The session's stash, the default** (`stash-in="story"`): the configured models (the chat model, its streaming
+  twin, the decision model), each with its status, guideline and name. They last until the session ends or the story
+  reloads. A configuration belongs to one play of one story, with that story's guideline, timeout and key, so kept
+  per session it can't leak into another player's game or another story; a reload rebuilds it from the story's own
+  tags, and nothing needs cleaning up.
+- **The caller's stash** (`stash-in="caller"`): the same models, kept for the user instead. They outlive a story
+  reload, and the user's sessions share them (two tabs, or a new session while an old one is still open); they go
+  when the user's last session ends. A model's **status and guideline stay in the session's stash** even then: what
+  one session finds out about a model (missing, refreshed) must not change another, so a carried model is checked
+  again by its `<olla-config>` in each new session, and counts as not set up until then.
+- **Server-wide, in memory:** only whether each Ollama server answers. That is a fact about the server, not about a
+  player or a story, so one failed poll spares every session the wait. A server that fails `per-url-attempts` polls
+  in a row isn't polled for `wait-till-revive-url-ms`, then once again; one good answer brings it back, and so does
+  `<olla-reset-model-info>`, which always asks. It is forgotten on `reload-packs` or a restart.
+
+The models a server offers are kept per session and server URL: each session asks each server once, and
+`<olla-reset-model-info>` asks again (for a model pulled meanwhile, or a server that came back).
+
+The server-wide settings (each also an environment variable, `MAGID_PLUGIN_MAGID__OLLAMA__PACK_<KEY>`). The pack
+ships its own `magid-ollama-pack.properties`; the built-in value holds when no settings file or variable sets a key,
+or sets it to something that isn't a whole number, so the pack works with no settings at all.
+
+| Setting | Shipped | Built in | What it does |
+|---|---|---|---|
+| `per-url-attempts` | 3 | 3 | failed polls in a row before a server is taken for dead |
+| `wait-till-revive-url-ms` | 60000 | 1500 | how long a dead server isn't polled, in milliseconds |
+| `query-max-retries` | 1 | 2 | *read, not applied yet:* how often a failed request to a model is sent again (`<olla-config max-retries>` decides today) |
+| `query-timeout-ms` | 2000 | 15000 | *read, not applied yet:* how long a request to a model may take (`<olla-config timeout>` decides today) |
 
 ## API keys
 
