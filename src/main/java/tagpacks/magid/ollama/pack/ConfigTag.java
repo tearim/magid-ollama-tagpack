@@ -14,7 +14,7 @@ import java.util.logging.Logger;
 
 /**
  * {@code <olla-config url="…" model="…" [id="…"] [guideline="…"] [stash-in="story|caller"] [timeout="…"]
- * [max-retries="…"] [api-key="…"]/>}: configures an Ollama model (a chat model and its streaming twin, a decision
+ * [max-retries="…"] [api-key="…"] [required="yes|no"] [receiver="…"]/>}: configures an Ollama model (a chat model and its streaming twin, a decision
  * model, or both, as the server says the model can) and keeps it where the other tags find it ({@link Utilities}).
  * <ul>
  *   <li>{@code url}: the Ollama server, e.g. {@code http://localhost:11434} (required);</li>
@@ -43,7 +43,15 @@ import java.util.logging.Logger;
  *   attempt has the whole {@code timeout}, so a model that doesn't answer keeps the story waiting up to
  *   {@code (max-retries + 1) × timeout}.</li>
  *   <li>{@code api-key}: the <b>name</b> of the key a hosted Ollama needs, never the key itself; see "API keys"
- *   below.</li>
+ *   below;</li>
+ *   <li>{@code required}: on (Magid's yes/no rule: {@code yes}, {@code true}, …) for a story that can't run without
+ *   this model: if the model is {@link Constants.ModelStatus#NOT_FOUND} or
+ *   {@link Constants.ModelStatus#GENERIC_ERROR}, the tag stops the story and says why. Off (the default), the story
+ *   goes on and its replies show their fallbacks;</li>
+ *   <li>{@code receiver}: a symbol that gets the model's status, a {@link Constants.ModelStatus} name ({@code OK},
+ *   {@code OK_STREAMING}, {@code DECISION_ONLY}, {@code OK_STREAMING_AND_DECISION}, {@code NOT_FOUND},
+ *   {@code GENERIC_ERROR}), so the story can act on it, e.g.
+ *   {@code <if really="$({clerk-status} == 'NOT_FOUND')">}.</li>
  * </ul>
  * <p>
  * <b>Is the model there?</b> The tag first asks the server which models it has (once per server and session;
@@ -53,6 +61,9 @@ import java.util.logging.Logger;
  * and sets {@link Constants.ModelStatus#NOT_FOUND}: the story goes on, and every {@code <olla-reply>} to this model
  * shows its {@code fallback}. A model id that no {@code <olla-config>} ever set up is the author's error instead:
  * {@code <olla-reply>} stops the story for it.
+ * A server that failed {@code per-url-attempts} polls in a row isn't asked again until {@code wait-till-revive-url-ms}
+ * has passed: its models are {@code NOT_FOUND} at once, so a story whose Ollama is down doesn't wait for every tag
+ * ({@link ServerWideConfig}, {@link Utilities#determineOllamaUrl}; {@code <olla-reset-model-info>} always asks).
  * </p>
  * <p>
  * The status and the guideline are kept in the session's stash whatever {@code stash-in} says ({@link Utilities}).
@@ -150,11 +161,6 @@ import java.util.logging.Logger;
 @MagidXmlTag(target = "config", types = {SemanticType.DYNAMIC_GENERATOR})
 public class ConfigTag extends MagidTag {
     private static final Logger logger = Logger.getLogger(ConfigTag.class.getName());
-
-
-
-
-
     /**
      * Checks that the server has the model; if it does, builds the model and keeps it where {@code stash-in} says.
      * Keeps its status and guideline in the session's stash either way.
@@ -193,7 +199,6 @@ public class ConfigTag extends MagidTag {
             throw new BadTagAttributeException(element, "id", "say where the model lives with `stash-in`, not in its id");
         }
         Duration timeoutDuration = Constants.DEFAULT_TIMEOUT;
-        Utilities.determineAvailableModels(tagContext, url);
         String timeout = getAttributeAsString("timeout");
         if ( !timeout.isEmpty() ) {
             try {
@@ -204,7 +209,8 @@ public class ConfigTag extends MagidTag {
         }
         String model = getAttributeAsString("model");
         boolean decisionOnly = true;
-        if ( Utilities.isModelInstalled(tagContext, url, model) ) {
+        // a server taken for dead isn't asked: its models are NOT_FOUND at once (isModelInstalled asks for the list)
+        if ( Utilities.determineOllamaUrl(tagContext, url) && Utilities.isModelInstalled(tagContext, url, model) ) {
             List<String> capabilities = Utilities.determineModelCapabilities(tagContext, url, model);
             if ( capabilities == null || capabilities.isEmpty() ) {
                 Utilities.putModelAttribute(tagContext, modelMagidId, Constants.STATUS_ATTR, Constants.ModelStatus.GENERIC_ERROR.toString());
@@ -252,6 +258,20 @@ public class ConfigTag extends MagidTag {
             }
         } else {
             Utilities.putModelAttribute(tagContext,  modelMagidId, Constants.STATUS_ATTR, Constants.ModelStatus.NOT_FOUND.toString());
+        }
+
+        // required: a story that can't run without this model stops here, with the reason; otherwise the story may
+        // learn the model's status through receiver and decide itself
+        String status = Utilities.getModelAttribute(tagContext, modelMagidId, Constants.STATUS_ATTR);
+        boolean usable = !Constants.ModelStatus.NOT_FOUND.toString().equals(status)
+                && !Constants.ModelStatus.GENERIC_ERROR.toString().equals(status);
+        if ( !usable && tagContext.isEnabled(getAttributeAsString("required").strip()) ) {
+            throw new TagException("`" + element.name() + "`: the story requires model `" + model + "` at `" + url
+                    + "`, and it is " + status + ". Make sure that Ollama runs at that url and has the model ("
+                    + "`ollama list`), then start the story again.", element);
+        }
+        if ( element.hasAttribute("receiver") ) {
+            tagContext.symbols().set(element.attribute("receiver"), status);
         }
 
         Utilities.putModelAttribute(tagContext,  modelMagidId, Constants.GUIDELINE_ATTR, getAttributeAsString(Constants.GUIDELINE_ATTR));

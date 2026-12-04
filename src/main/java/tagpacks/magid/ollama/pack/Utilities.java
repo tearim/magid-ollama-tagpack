@@ -18,7 +18,9 @@ import java.util.logging.Logger;
  * without one, the session's stash is searched first, then the caller's. A model lives under its short id:
  * {@code magid-ollama-pack/model/gpt}; the default model (no id) under {@code magid-ollama-pack/model}. The model's
  * streaming twin (the same server and model, for {@code <olla-reply>} to stream with) lives beside it as
- * {@code magid-ollama-pack/model/gpt:streaming}; so {@code streaming} is no name for a setting.
+ * {@code magid-ollama-pack/model/gpt:streaming}, and its decision model (for the decision tags, when the model has
+ * Ollama's {@code decision} capability) as {@code magid-ollama-pack/model/gpt:decision}; so {@code streaming} and
+ * {@code decision} are no names for a setting.
  * </p>
  * <p>
  * A model's settings ({@code status}, {@code guideline}) always live in the session's stash, whatever {@code stash-in}
@@ -33,6 +35,11 @@ import java.util.logging.Logger;
  * <p>
  * The models a server has ({@link #determineAvailableModels}) are kept in the session's stash, per server, under
  * {@code models-list-<url>}: each session asks each server once, unless {@code <olla-reset-model-info>} asks again.
+ * </p>
+ * <p>
+ * Only one thing is kept for the whole Magid server: whether each Ollama server answers ({@link ServerWideConfig},
+ * {@link #determineOllamaUrl}). That is a fact about the server, not about a player or a story, so one failed poll
+ * spares every session the wait; it lives in memory and is forgotten on {@code reload-packs} or a restart.
  * </p>
  *
  * @author Mark-Marion Gondelman (Creator)
@@ -79,6 +86,19 @@ public final class Utilities {
      */
     public static String getPersonaRule(TagContext ctx, String personaRefId) {
         return ctx.symbols().getString(Constants.PERSONA_PREFIX + personaRefId);
+    }
+
+    /**
+     * Whether the Ollama server at {@code url} is worth asking now ({@link ServerWideConfig#shouldPoll}): yes unless it
+     * failed {@code per-url-attempts} polls in a row and {@code wait-till-revive-url-ms} hasn't passed since. A server
+     * nobody asked yet is worth asking.
+     *
+     * @param ctx the tag's context (the pack's settings)
+     * @param url the Ollama server, as in {@code <olla-config url="…">}
+     * @return {@code false} if the server is taken for dead: don't poll it, take its models as not found
+     */
+    public static boolean determineOllamaUrl(TagContext ctx, String url) {
+        return new ServerWideConfig(ctx.pluginProps()).shouldPoll(url);
     }
 
 
@@ -296,7 +316,9 @@ public final class Utilities {
      * under {@link #modelsListKey} ({@link #namesToConfigure}). Asks only once per server and session unless
      * {@code forceRefresh} ({@code <olla-reset-model-info>}): a model pulled later is seen only after a refresh. If the
      * server can't be asked (it is down, the url is wrong), the error goes to the log and no list is kept (a list kept
-     * before stays), so the next {@code <olla-config>} for that server asks again.
+     * before stays). Every poll's outcome goes to {@link ServerWideConfig}, and a server taken for dead isn't polled
+     * ({@link #determineOllamaUrl}) unless {@code forceRefresh}: so a refresh can find a server that came back at once.
+     * The poll itself isn't retried: the server-wide count of failed polls takes the place of retries.
      *
      * @param ctx          the tag's context
      * @param url          the Ollama server, as in {@code <olla-config url="…">}
@@ -306,18 +328,25 @@ public final class Utilities {
         if ( ctx.stash().getIfClass(modelsListKey(url), List.class) != null && !forceRefresh) {
             return;
         }
+        ServerWideConfig servers = new ServerWideConfig(ctx.pluginProps());
+        if ( !forceRefresh && !servers.shouldPoll(url) ) {
+            return;
+        }
         try {
             Response<List<OllamaModel>> models = OllamaModels
                     .builder()
                     .baseUrl(url)
+                    .maxRetries(0)
                     .build().availableModels();
             List<String> serverNames = new ArrayList<>();
             for (OllamaModel model : models.content()) {
                 serverNames.add(model.getName());
             }
             ctx.stash().put(modelsListKey(url), namesToConfigure(serverNames));
+            servers.reportAlive(url);
         } catch ( Exception e ) {
-            logger.severe("Ollama service polling at `"+url+"` returned a mistake: " + e.getMessage());
+            logger.severe("Ollama service polling at `" + url + "` returned a mistake: " + e.getMessage());
+            servers.reportFailed(url);
         }
     }
 
@@ -333,7 +362,7 @@ public final class Utilities {
 
         } catch ( Exception e ) {
             // without this line, a server that stopped answering looks like a model that can do nothing
-            logger.warning("Ollama at `" + url + "` didn't say what model `" + modelId + "` can do: " + e.getMessage());
+            logger.warning("Ollama at `" + url + "` didn't say what model `" + modelId + "` can do: " + e.getMessage() + "\n");
         }
 
 

@@ -4,12 +4,22 @@ import com.zarterstein.magid.api.symbols.SymbolRef;
 
 import java.time.Duration;
 
+/**
+ * The pack's names and defaults: the models' statuses, the stash keys, the attributes, and the settings with the
+ * defaults that hold when the pack's settings don't set them, so an Ollama with no settings at all works.
+ *
+ * @author Mark-Marion Gondelman (Creator)
+ * @author JavaDocs: Claude Code (Model: claude-opus-5-5)
+ */
 public class Constants {
 
     /**
-     * What {@code <olla-config>} found out about a model, kept as its setting {@link #STATUS_ATTR} (by name). A model
-     * id with no status was never configured: {@code <olla-reply>} stops the story for it. A configured model that
-     * can't answer ({@link #NOT_FOUND}, {@link #GENERIC_ERROR}) doesn't: its replies show their {@code fallback}.
+     * What {@code <olla-config>} found out about a model, kept as its setting {@link #STATUS_ATTR} (by name) and given
+     * to the story through {@code <olla-config receiver="…">}. A model id with no status was never configured:
+     * {@code <olla-reply>} stops the story for it. A configured model that can't answer ({@link #NOT_FOUND},
+     * {@link #GENERIC_ERROR}) doesn't: its replies show their {@code fallback}, unless {@code <olla-config required>}
+     * stopped the story already. A decision tag needs {@link #DECISION_ONLY}, {@link #OK_STREAMING_AND_DECISION},
+     * {@link #OK} or {@link #OK_STREAMING} and stops the story otherwise.
      */
     public enum ModelStatus {
         /** The model is there; it answers whole. A step on the way to {@link #OK_STREAMING}. */
@@ -17,12 +27,16 @@ public class Constants {
         /** The model is there, and so is its streaming twin: replies may stream. */
         OK_STREAMING,
 
+        /** The model only decides (Ollama's {@code decision} capability, e.g. {@code d3:2b}): no replies. */
         DECISION_ONLY,
-
+        /** The model chats, streams and decides: replies may stream, decisions take the decision route. */
         OK_STREAMING_AND_DECISION,
-        /** The server doesn't have the model, or couldn't be asked ({@link Utilities#isModelInstalled}). */
+        /**
+         * The server doesn't have the model, couldn't be asked ({@link Utilities#isModelInstalled}), or is taken for
+         * dead after failed polls ({@link ServerWideConfig}, {@link Utilities#determineOllamaUrl}).
+         */
         NOT_FOUND,
-        /** The model can't be used for another reason. Not set yet: kept for later. */
+        /** The server has the model, but it can't be used: it says it can do nothing, or nothing the pack calls. */
         GENERIC_ERROR
     }
 
@@ -48,10 +62,13 @@ public class Constants {
     public static final String STORY_STASH = "story:";
 
 
+    /** {@code <olla-reply fallback>}: the text shown when the model is missing, fails or runs out of time. */
     public static final String FALLBACK_ATTR = "fallback";
 
+    /** {@code <olla-reply stream>}: whether the answer streams as it is written. */
     public static final String STREAM_ATTR = "stream";
 
+    /** {@code <olla-reply warm-up>}: the text shown until the first words of a streamed answer arrive. */
     public static final String WARM_UP_ATTR = "warm-up";
 
     /** The setting that holds a model's {@link ModelStatus}, by name. */
@@ -59,7 +76,30 @@ public class Constants {
     /** The setting and the attribute of {@code <olla-config>}: what every request to the model is told first. */
     public static final String GUIDELINE_ATTR = "guideline";
 
+    /** The setting that holds a model's name on its server, e.g. {@code qwen3.5:4b} (the prompt files are chosen by it). */
     public static final String MODEL_NAME = "model-name";
+
+    // The server-wide settings (ServerWideConfig) and their defaults, which hold when the pack's settings don't set a
+    // key or set it to something that isn't a whole number. Each key is also an environment variable:
+    // MAGID_PLUGIN_MAGID__OLLAMA__PACK_<KEY>, upper case, '-' as "__".
+
+    /** The setting: failed polls in a row after which an Ollama server is taken for dead. */
+    public static final String CFGK_PER_URL_ATTEMPTS = "per-url-attempts";
+    /** {@link #CFGK_PER_URL_ATTEMPTS} when unset. */
+    public static final int DEFAULT_PER_URL_ATTEMPTS = 3;
+    /** The setting: how long a dead server isn't polled, in milliseconds; then it is polled once. */
+    public static final String CFGK_WAIT_TILL_REVIVE = "wait-till-revive-url-ms";
+    /** {@link #CFGK_WAIT_TILL_REVIVE} when unset. */
+    public static final long DEFAULT_WAIT_TILL_REVIVE = 1500;
+    /** The setting: how often a failed request to a model (a reply, a filter, a select) is sent again. */
+    public static final String CFGK_QUERY_MAX_RETRIES = "query-max-retries";
+    /** {@link #CFGK_QUERY_MAX_RETRIES} when unset: langchain4j's own default. */
+    public static final int DEFAULT_QUERY_MAX_RETRIES = 2;
+    /** The setting: how long a request to a model may take, in milliseconds. */
+    public static final String CFGK_QUERY_TIMEOUT = "query-timeout-ms";
+    /** {@link #CFGK_QUERY_TIMEOUT} when unset: the same fifteen seconds as {@link #DEFAULT_TIMEOUT}. */
+    public static final long DEFAULT_QUERY_TIMEOUT_MS = 15_000;
+
 
 
     /** The reference category of the personas: {@code ^ai-persona/}. */
