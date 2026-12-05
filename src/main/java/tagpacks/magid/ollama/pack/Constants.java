@@ -2,7 +2,6 @@ package tagpacks.magid.ollama.pack;
 
 import com.zarterstein.magid.api.symbols.SymbolRef;
 
-import java.time.Duration;
 
 /**
  * The pack's names and defaults: the models' statuses, the stash keys, the attributes, and the settings with the
@@ -52,12 +51,6 @@ public class Constants {
     /** A model id's prefix for a model in the caller's stash: {@code caller:gpt} ({@link Utilities}). */
     public static final String CALLER_STASH = "caller:";
 
-    /**
-     * How long a model may take when {@code <olla-config>} sets no {@code timeout}. Fifteen seconds: a model that is
-     * loaded answers well within it; the first request after a pause, which loads the model, may need more.
-     */
-    public static final Duration DEFAULT_TIMEOUT =  Duration.ofSeconds(15);
-
     /** A model id's prefix for a model in the session's stash: {@code story:gpt} ({@link Utilities}). */
     public static final String STORY_STASH = "story:";
 
@@ -98,9 +91,15 @@ public class Constants {
     public static final String CFGK_QUERY_MAX_RETRIES = "query-max-retries";
     /** {@link #CFGK_QUERY_MAX_RETRIES} when unset: langchain4j's own default. */
     public static final int DEFAULT_QUERY_MAX_RETRIES = 2;
-    /** The setting: how long a request to a model may take, in milliseconds. */
+    /**
+     * The setting: how long a request to a model may take, in milliseconds, when an {@code <olla-config>} has no
+     * {@code timeout} ({@link Utilities#defaultTimeout}).
+     */
     public static final String CFGK_QUERY_TIMEOUT = "query-timeout-ms";
-    /** {@link #CFGK_QUERY_TIMEOUT} when unset: the same fifteen seconds as {@link #DEFAULT_TIMEOUT}. */
+    /**
+     * {@link #CFGK_QUERY_TIMEOUT} when unset, not a whole number or not above 0: fifteen seconds. A loaded model
+     * answers well within it; the first request after a pause, which loads the model, may need more.
+     */
     public static final long DEFAULT_QUERY_TIMEOUT_MS = 15_000;
 
 

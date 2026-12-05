@@ -26,8 +26,9 @@ import java.util.logging.Logger;
  *   <li>{@code stash-in}: {@code story} (the default: the session's stash, gone when the session ends or the story
  *   reloads) or {@code caller} (the caller's stash: it follows the user from session to session);</li>
  *   <li>{@code timeout}: how long a request to the model may take, e.g. {@code 2s}, {@code 500ms}, {@code 1m}, a bare
- *   number of milliseconds or ISO-8601 ({@code PT2S}; {@link Utilities#parseDuration}); without it,
- *   {@link Constants#DEFAULT_TIMEOUT} (15 s); a value in none of these forms is logged and the default used. Both
+ *   number of milliseconds or ISO-8601 ({@code PT2S}; {@link Utilities#parseDuration}); without it, the pack's
+ *   setting {@value Constants#CFGK_QUERY_TIMEOUT} ({@link Utilities#defaultTimeout}; the pack ships 2000 ms), else
+ *   15 s; a value in none of these forms is logged and that default used. Both
  *   models get it. A reply that runs out of time shows its {@code fallback}: a streamed one ends as failed, an
  *   unstreamed one prints the fallback in place of the answer. For a streamed reply the limit
  *   may cover only the wait for the model's first words, not the whole answer; the server's
@@ -202,7 +203,7 @@ public class ConfigTag extends MagidTag {
         if ( Utilities.hasStashPrefix(modelMagidId) ) {
             throw new BadTagAttributeException(element, "id", "say where the model lives with `stash-in`, not in its id");
         }
-        Duration timeoutDuration = Constants.DEFAULT_TIMEOUT;
+        Duration timeoutDuration = Duration.ofMillis(Utilities.defaultTimeout(tagContext));
         String timeout = getAttributeAsString("timeout");
         if ( !timeout.isEmpty() ) {
             try {

@@ -134,7 +134,7 @@ or sets it to something that isn't a whole number, so the pack works with no set
 | `per-url-attempts` | 3 | 3 | failed polls in a row before a server is taken for dead |
 | `wait-till-revive-url-ms` | 60000 | 1500 | how long a dead server isn't polled, in milliseconds |
 | `query-max-retries` | 2 | 2 | how often a failed request to a model is sent again, when an `<olla-config>` has no `max-retries` (not a streamed one) |
-| `query-timeout-ms` | 2000 | 15000 | *read, not applied yet:* how long a request to a model may take (`<olla-config timeout>` decides today) |
+| `query-timeout-ms` | 2000 | 15000 | how long a request to a model may take, in milliseconds, when an `<olla-config>` has no `timeout` |
 
 ## API keys
 

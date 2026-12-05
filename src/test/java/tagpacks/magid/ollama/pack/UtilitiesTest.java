@@ -3,6 +3,7 @@ package tagpacks.magid.ollama.pack;
 import com.zarterstein.magid.api.access.AccessLevel;
 import com.zarterstein.magid.api.access.Caller;
 import com.zarterstein.magid.api.access.CallerStash;
+import com.zarterstein.magid.api.packs.PluginPropsInterface;
 import com.zarterstein.magid.api.tags.BadTagAttributeException;
 import com.zarterstein.magid.api.tags.StoryObjectStash;
 import com.zarterstein.magid.api.tags.TagContext;
@@ -54,6 +55,8 @@ class UtilitiesTest {
 
     private final MapStash story = new MapStash();
     private final MapStash callers = new MapStash();
+    /** The pack's settings, as {@code TagContext.pluginProps()} gives them. */
+    private final Map<String, String> settings = new HashMap<>();
     private final TagContext context = context();
 
     private TagContext context() {
@@ -68,6 +71,7 @@ class UtilitiesTest {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "stash" -> story;
                     case "caller" -> caller;
+                    case "pluginProps" -> (PluginPropsInterface) (key, fallback) -> settings.getOrDefault(key, fallback);
                     default -> null;
                 });
     }
@@ -183,6 +187,53 @@ class UtilitiesTest {
         story.put(Utilities.modelKey("gpt"), "not a model");
 
         assertNull(Utilities.getModel(context, "gpt"));
+    }
+
+    // ─── the pack's defaults for <olla-config> ──────────────────────────────
+
+    @Test
+    void withoutTheSettingTheRetriesAreTheBuiltInDefault() {
+        assertEquals(Constants.DEFAULT_QUERY_MAX_RETRIES, Utilities.defaultMaxRetries(context));
+    }
+
+    @Test
+    void theRetriesSettingIsRead() {
+        settings.put(Constants.CFGK_QUERY_MAX_RETRIES, "1");
+
+        assertEquals(1, Utilities.defaultMaxRetries(context));
+    }
+
+    @Test
+    void aRetriesSettingThatIsNotAWholeNumberTakesTheBuiltInDefault() {
+        settings.put(Constants.CFGK_QUERY_MAX_RETRIES, "");
+
+        assertEquals(Constants.DEFAULT_QUERY_MAX_RETRIES, Utilities.defaultMaxRetries(context));
+    }
+
+    @Test
+    void withoutTheSettingTheTimeoutIsTheBuiltInDefault() {
+        assertEquals(Constants.DEFAULT_QUERY_TIMEOUT_MS, Utilities.defaultTimeout(context));
+    }
+
+    @Test
+    void theTimeoutSettingIsRead() {
+        settings.put(Constants.CFGK_QUERY_TIMEOUT, "2000");
+
+        assertEquals(2000, Utilities.defaultTimeout(context));
+    }
+
+    @Test
+    void aTimeoutSettingThatIsNotAWholeNumberTakesTheBuiltInDefault() {
+        settings.put(Constants.CFGK_QUERY_TIMEOUT, "soon");
+
+        assertEquals(Constants.DEFAULT_QUERY_TIMEOUT_MS, Utilities.defaultTimeout(context));
+    }
+
+    @Test
+    void aTimeoutSettingThatIsNotPositiveTakesTheBuiltInDefault() {
+        settings.put(Constants.CFGK_QUERY_TIMEOUT, "0");
+
+        assertEquals(Constants.DEFAULT_QUERY_TIMEOUT_MS, Utilities.defaultTimeout(context));
     }
 
     // ─── settings ───────────────────────────────────────────────────────────

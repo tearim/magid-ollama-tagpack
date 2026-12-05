@@ -50,8 +50,6 @@ public final class Utilities {
     private static final Logger logger = Logger.getLogger(Utilities.class.getName());
     /** The tag Ollama reads into a model name without one. */
     private static final String LATEST_TAG = ":latest";
-    /** How often a failed request is sent again when neither the tag nor the pack's settings say ({@link #defaultMaxRetries}). */
-    private static final int MAX_RETRIES_DEFAULT = 2;
 
     /**
      * The attribute that lets a dev server take a key written into the story itself ({@link #checkAndSetApiKey}). Long
@@ -69,15 +67,36 @@ public final class Utilities {
      * {@code maxRetries}, the pack's only retry (what it covers: {@link ConfigTag}, {@code max-retries}).
      *
      * @param ctx the tag's context
-     * @return the setting as a whole number; {@value #MAX_RETRIES_DEFAULT} if it isn't set or isn't a whole number
+     * @return the setting as a whole number; {@value Constants#DEFAULT_QUERY_MAX_RETRIES} if it isn't set or isn't a
+     *         whole number
      */
     public static int defaultMaxRetries(TagContext ctx) {
-        String candidate = ctx.pluginProps().get("query-max-retries");
-        int result = MAX_RETRIES_DEFAULT;
+        String candidate = ctx.pluginProps().get(Constants.CFGK_QUERY_MAX_RETRIES);
+        int result = Constants.DEFAULT_QUERY_MAX_RETRIES;
         try  {
             result =  Integer.parseInt(candidate);
         } catch (NumberFormatException _) {}
         return result;
+    }
+
+    /**
+     * The pack's setting {@value Constants#CFGK_QUERY_TIMEOUT} ({@code -Dmagid.plugin.magid-ollama-pack.query-timeout-ms},
+     * the environment variable {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_QUERY__TIMEOUT__MS}, or the pack's settings
+     * files, which ship it), used when an {@code <olla-config>} has no {@code timeout} of its own, or one that can't be
+     * read. How long one request to a model may take, in milliseconds (what it covers: {@link ConfigTag},
+     * {@code timeout}).
+     *
+     * @param ctx the tag's context
+     * @return the setting in milliseconds; {@value Constants#DEFAULT_QUERY_TIMEOUT_MS} if it isn't set, isn't a whole
+     *         number or isn't above 0 (a request needs a positive timeout)
+     */
+    public static long defaultTimeout(TagContext ctx) {
+        String candidate = ctx.pluginProps().get(Constants.CFGK_QUERY_TIMEOUT);
+        long result = Constants.DEFAULT_QUERY_TIMEOUT_MS;
+        try  {
+            result =  Long.parseLong(candidate);
+        } catch (NumberFormatException _) {}
+        return result > 0 ? result : Constants.DEFAULT_QUERY_TIMEOUT_MS;
     }
     // ─── personas ───────────────────────────────────────────────────────────
 
