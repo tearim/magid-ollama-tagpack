@@ -2,7 +2,6 @@ package tagpacks.magid.ollama.pack;
 
 import com.zarterstein.magid.api.packs.PluginPropsInterface;
 
-import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
@@ -22,12 +21,7 @@ import java.util.logging.Logger;
  *   <li>{@value Constants#CFGK_PER_URL_ATTEMPTS}: failed polls in a row before a server is dead (default
  *   {@value Constants#DEFAULT_PER_URL_ATTEMPTS});</li>
  *   <li>{@value Constants#CFGK_WAIT_TILL_REVIVE}: how long a dead server isn't polled, in milliseconds (default
- *   {@value Constants#DEFAULT_WAIT_TILL_REVIVE});</li>
- *   <li>{@value Constants#CFGK_QUERY_MAX_RETRIES}: how often a failed request to a model is sent again (default
- *   {@value Constants#DEFAULT_QUERY_MAX_RETRIES}), when an {@code <olla-config>} has no {@code max-retries}; the
- *   models read it through {@link Utilities#defaultMaxRetries}, not through this class;</li>
- *   <li>{@value Constants#CFGK_QUERY_TIMEOUT}: how long a request to a model may take, in milliseconds (default
- *   {@value Constants#DEFAULT_QUERY_TIMEOUT_MS}).</li>
+ *   {@value Constants#DEFAULT_WAIT_TILL_REVIVE}).</li>
  * </ul>
  * A setting that isn't set, or isn't a whole number (logged), takes its default, so an Ollama with no settings at all
  * works. Thread-safe: sessions run in parallel.
@@ -146,20 +140,6 @@ public class ServerWideConfig {
     /** {@value Constants#CFGK_WAIT_TILL_REVIVE}: how long a dead server isn't polled, in milliseconds. */
     public long waitTillReviveMs() {
         return longSetting(Constants.CFGK_WAIT_TILL_REVIVE, Constants.DEFAULT_WAIT_TILL_REVIVE);
-    }
-
-    /**
-     * {@value Constants#CFGK_QUERY_MAX_RETRIES}: how often a failed request to a model is sent again. Nothing calls it:
-     * {@link Utilities#defaultMaxRetries} reads the same setting itself (with the default 2, not clamped at 0).
-     */
-    public int queryMaxRetries() {
-        return (int) Math.max(0, longSetting(Constants.CFGK_QUERY_MAX_RETRIES, Constants.DEFAULT_QUERY_MAX_RETRIES));
-    }
-
-    /** {@value Constants#CFGK_QUERY_TIMEOUT}: how long a request to a model may take. */
-    public Duration queryTimeout() {
-        long ms = longSetting(Constants.CFGK_QUERY_TIMEOUT, Constants.DEFAULT_QUERY_TIMEOUT_MS);
-        return Duration.ofMillis(ms > 0 ? ms : Constants.DEFAULT_QUERY_TIMEOUT_MS);
     }
 
     /** Forgets every server, as a restart would; for tests. */

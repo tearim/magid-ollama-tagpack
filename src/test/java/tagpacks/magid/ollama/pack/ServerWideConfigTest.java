@@ -4,7 +4,6 @@ import com.zarterstein.magid.api.packs.PluginPropsInterface;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -132,39 +131,29 @@ class ServerWideConfigTest {
     void withoutSettingsTheDefaultsHold() {
         assertAll(
                 () -> assertEquals(Constants.DEFAULT_PER_URL_ATTEMPTS, swc.perUrlAttempts()),
-                () -> assertEquals(Constants.DEFAULT_WAIT_TILL_REVIVE, swc.waitTillReviveMs()),
-                () -> assertEquals(Constants.DEFAULT_QUERY_MAX_RETRIES, swc.queryMaxRetries()),
-                () -> assertEquals(Duration.ofMillis(Constants.DEFAULT_QUERY_TIMEOUT_MS), swc.queryTimeout()));
+                () -> assertEquals(Constants.DEFAULT_WAIT_TILL_REVIVE, swc.waitTillReviveMs()));
     }
 
     @Test
     void theSettingsAreRead() {
         settings.putAll(Map.of(
                 Constants.CFGK_PER_URL_ATTEMPTS, "5",
-                Constants.CFGK_WAIT_TILL_REVIVE, "60000",
-                Constants.CFGK_QUERY_MAX_RETRIES, "1",
-                Constants.CFGK_QUERY_TIMEOUT, "2000"));
+                Constants.CFGK_WAIT_TILL_REVIVE, "60000"));
 
         assertAll(
                 () -> assertEquals(5, swc.perUrlAttempts()),
-                () -> assertEquals(60_000, swc.waitTillReviveMs()),
-                () -> assertEquals(1, swc.queryMaxRetries()),
-                () -> assertEquals(Duration.ofMillis(2000), swc.queryTimeout()));
+                () -> assertEquals(60_000, swc.waitTillReviveMs()));
     }
 
     @Test
     void aSettingThatIsNotAWholeNumberTakesItsDefault() {
         settings.putAll(Map.of(
                 Constants.CFGK_PER_URL_ATTEMPTS, "three",
-                Constants.CFGK_WAIT_TILL_REVIVE, "1.5s",
-                Constants.CFGK_QUERY_MAX_RETRIES, "",
-                Constants.CFGK_QUERY_TIMEOUT, "soon"));
+                Constants.CFGK_WAIT_TILL_REVIVE, "1.5s"));
 
         assertAll(
                 () -> assertEquals(Constants.DEFAULT_PER_URL_ATTEMPTS, swc.perUrlAttempts()),
-                () -> assertEquals(Constants.DEFAULT_WAIT_TILL_REVIVE, swc.waitTillReviveMs()),
-                () -> assertEquals(Constants.DEFAULT_QUERY_MAX_RETRIES, swc.queryMaxRetries()),
-                () -> assertEquals(Duration.ofMillis(Constants.DEFAULT_QUERY_TIMEOUT_MS), swc.queryTimeout()));
+                () -> assertEquals(Constants.DEFAULT_WAIT_TILL_REVIVE, swc.waitTillReviveMs()));
     }
 
     @Test
@@ -172,12 +161,5 @@ class ServerWideConfigTest {
         settings.put(Constants.CFGK_PER_URL_ATTEMPTS, "0");
 
         assertEquals(1, swc.perUrlAttempts());
-    }
-
-    @Test
-    void aTimeoutThatIsNotPositiveTakesTheDefault() {
-        settings.put(Constants.CFGK_QUERY_TIMEOUT, "0");
-
-        assertEquals(Duration.ofMillis(Constants.DEFAULT_QUERY_TIMEOUT_MS), swc.queryTimeout());
     }
 }
