@@ -62,15 +62,17 @@ public final class Utilities {
     private Utilities() {}
 
     /**
-     * The pack's setting {@code max-retries} ({@code -Dmagid.plugin.magid-ollama-pack.max-retries}, the environment
-     * variable {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_MAX__RETRIES}, or the pack's settings files), used when an
-     * {@code <olla-config>} has no {@code max-retries} of its own.
+     * The pack's setting {@value Constants#CFGK_QUERY_MAX_RETRIES}
+     * ({@code -Dmagid.plugin.magid-ollama-pack.query-max-retries}, the environment variable
+     * {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_QUERY__MAX__RETRIES}, or the pack's settings files, which ship it), used
+     * when an {@code <olla-config>} has no {@code max-retries} of its own. The number goes to langchain4j's
+     * {@code maxRetries}, the pack's only retry (what it covers: {@link ConfigTag}, {@code max-retries}).
      *
      * @param ctx the tag's context
      * @return the setting as a whole number; {@value #MAX_RETRIES_DEFAULT} if it isn't set or isn't a whole number
      */
     public static int defaultMaxRetries(TagContext ctx) {
-        String candidate = ctx.pluginProps().get("max-retries");
+        String candidate = ctx.pluginProps().get("query-max-retries");
         int result = MAX_RETRIES_DEFAULT;
         try  {
             result =  Integer.parseInt(candidate);

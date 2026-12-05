@@ -24,7 +24,8 @@ import java.util.logging.Logger;
  *   <li>{@value Constants#CFGK_WAIT_TILL_REVIVE}: how long a dead server isn't polled, in milliseconds (default
  *   {@value Constants#DEFAULT_WAIT_TILL_REVIVE});</li>
  *   <li>{@value Constants#CFGK_QUERY_MAX_RETRIES}: how often a failed request to a model is sent again (default
- *   {@value Constants#DEFAULT_QUERY_MAX_RETRIES});</li>
+ *   {@value Constants#DEFAULT_QUERY_MAX_RETRIES}), when an {@code <olla-config>} has no {@code max-retries}; the
+ *   models read it through {@link Utilities#defaultMaxRetries}, not through this class;</li>
  *   <li>{@value Constants#CFGK_QUERY_TIMEOUT}: how long a request to a model may take, in milliseconds (default
  *   {@value Constants#DEFAULT_QUERY_TIMEOUT_MS}).</li>
  * </ul>
@@ -147,7 +148,10 @@ public class ServerWideConfig {
         return longSetting(Constants.CFGK_WAIT_TILL_REVIVE, Constants.DEFAULT_WAIT_TILL_REVIVE);
     }
 
-    /** {@value Constants#CFGK_QUERY_MAX_RETRIES}: how often a failed request to a model is sent again. */
+    /**
+     * {@value Constants#CFGK_QUERY_MAX_RETRIES}: how often a failed request to a model is sent again. Nothing calls it:
+     * {@link Utilities#defaultMaxRetries} reads the same setting itself (with the default 2, not clamped at 0).
+     */
     public int queryMaxRetries() {
         return (int) Math.max(0, longSetting(Constants.CFGK_QUERY_MAX_RETRIES, Constants.DEFAULT_QUERY_MAX_RETRIES));
     }

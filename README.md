@@ -133,7 +133,7 @@ or sets it to something that isn't a whole number, so the pack works with no set
 |---|---|---|---|
 | `per-url-attempts` | 3 | 3 | failed polls in a row before a server is taken for dead |
 | `wait-till-revive-url-ms` | 60000 | 1500 | how long a dead server isn't polled, in milliseconds |
-| `query-max-retries` | 1 | 2 | *read, not applied yet:* how often a failed request to a model is sent again (`<olla-config max-retries>` decides today) |
+| `query-max-retries` | 2 | 2 | how often a failed request to a model is sent again, when an `<olla-config>` has no `max-retries` (not a streamed one) |
 | `query-timeout-ms` | 2000 | 15000 | *read, not applied yet:* how long a request to a model may take (`<olla-config timeout>` decides today) |
 
 ## API keys
@@ -198,8 +198,8 @@ story in a Magid client.
 
 ## Not done yet
 
-- **One retry on an unusable answer**, then the select's default option; on the decision route, the default below a
-  confidence threshold.
+- **On the decision route, the default below a confidence threshold.** (An unusable answer is not asked again: the
+  only retry is `max-retries`, for failed requests.)
 - **Generated answer keys**: flags and assessments without a `name`.
 - **Automated tests of `<olla-select>` and `<olla-reply>`** (the filter and the API keys have them; all of them are
   tried live).

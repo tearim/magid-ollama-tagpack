@@ -34,14 +34,18 @@ import java.util.logging.Logger;
  *   {@code magid.streams.timeout} still ends any stream that stays open too long. Keep it generous: the first
  *   request after a pause loads the model, which can take seconds by itself.</li>
  *   <li>{@code max-retries}: how often a failed request is sent again, a whole number; without it, the pack's setting
- *   {@code max-retries} ({@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_MAX__RETRIES}), else 2; a value that isn't a whole
- *   number is ignored. The chat model and the decision model get it; <b>the streaming twin doesn't</b>
- *   ({@code OllamaStreamingChatModel} has no {@code maxRetries}), so a streamed {@code <olla-reply>} is never sent
- *   again and shows its {@code fallback} on the first failure. Only a request that fails is retried (no answer, a
- *   timeout, a server error, 429), never one the server refused (401, 403, 404, another 4xx) and never an answer
- *   that arrived but is unusable (invalid JSON, outside the schema): a decision tag's own retry is for those. Each
- *   attempt has the whole {@code timeout}, so a model that doesn't answer keeps the story waiting up to
- *   {@code (max-retries + 1) × timeout}.</li>
+ *   {@value Constants#CFGK_QUERY_MAX_RETRIES} ({@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_QUERY__MAX__RETRIES};
+ *   {@link Utilities#defaultMaxRetries}), else 2; a value that isn't a whole number is ignored. It is the only retry in the pack: the value goes to
+ *   langchain4j's {@code maxRetries} of the chat model and the decision model, which send a request up to
+ *   {@code max-retries + 1} times, waiting about 0.5 s, then 0.75 s, and so on (±20 %) between attempts.
+ *   <b>The streaming twin doesn't get it</b> ({@code OllamaStreamingChatModel} has no {@code maxRetries}), so a
+ *   streamed {@code <olla-reply>} is never sent again and shows its {@code fallback} on the first failure.
+ *   langchain4j retries every failure but the ones it takes for final: a request the server refused (401, 403, 404,
+ *   another 4xx) or a server name that doesn't resolve fails at once; no answer (a refused connection, a timeout), a
+ *   server error (5xx) and 429 are tried again. An answer that arrived is never asked again, however unusable
+ *   (invalid JSON, outside the schema; the pack checks it after langchain4j returns): the tag treats it as any other
+ *   miss. Each attempt has the whole {@code timeout}, so a model that doesn't answer keeps the story waiting up to
+ *   {@code (max-retries + 1) × timeout}, plus the waits.</li>
  *   <li>{@code api-key}: the <b>name</b> of the key a hosted Ollama needs, never the key itself; see "API keys"
  *   below;</li>
  *   <li>{@code required}: on (Magid's yes/no rule: {@code yes}, {@code true}, …) for a story that can't run without
@@ -121,8 +125,8 @@ import java.util.logging.Logger;
  * <p>
  * <b>When it goes wrong.</b> A name that the settings don't have stops the story with "POSSIBLE API KEY LEAKAGE!": a
  * name that resolves to nothing is most likely a key pasted into the story. The message never repeats the attribute's
- * value, and nothing is sent. A key the server rejects (401, 403) is not retried ({@code max-retries} resends only
- * failed requests): the request fails, and {@code <olla-reply>} shows its {@code fallback}.
+ * value, and nothing is sent. A key the server rejects (401, 403) is not retried (langchain4j takes a refusal for
+ * final, whatever {@code max-retries} says): the request fails, and {@code <olla-reply>} shows its {@code fallback}.
  * </p>
  * <p>
  * <b>A key in the story, for a quick local test only.</b> On a dev server ({@code magid.dev}) a key may stand in the

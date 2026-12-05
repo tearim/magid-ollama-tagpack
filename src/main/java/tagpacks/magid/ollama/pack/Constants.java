@@ -91,7 +91,10 @@ public class Constants {
     public static final String CFGK_WAIT_TILL_REVIVE = "wait-till-revive-url-ms";
     /** {@link #CFGK_WAIT_TILL_REVIVE} when unset. */
     public static final long DEFAULT_WAIT_TILL_REVIVE = 1500;
-    /** The setting: how often a failed request to a model (a reply, a filter, a select) is sent again. */
+    /**
+     * The setting: how often a failed request to a model (a reply, a filter, a select) is sent again, when an
+     * {@code <olla-config>} has no {@code max-retries} ({@link Utilities#defaultMaxRetries}).
+     */
     public static final String CFGK_QUERY_MAX_RETRIES = "query-max-retries";
     /** {@link #CFGK_QUERY_MAX_RETRIES} when unset: langchain4j's own default. */
     public static final int DEFAULT_QUERY_MAX_RETRIES = 2;

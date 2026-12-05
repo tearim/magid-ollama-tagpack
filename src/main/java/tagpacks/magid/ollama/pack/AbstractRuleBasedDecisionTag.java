@@ -749,7 +749,7 @@ public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
             raw = response.aiMessage().text();
             updateSymbols(raw, element.attribute("receiver"), options.keySet(), flagSymbolTargets, assessmentSpecs);
         } catch (Exception e) {
-            // tomorrow: the catch blocks of <olla-reply>, and a retry
+            // tomorrow: the catch blocks of <olla-reply> (retries: langchain4j's maxRetries only, see ConfigTag)
             logger.warning("`" + element.name() + "`: the model failed: " + e);
             failure = e;
         } finally {
