@@ -42,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * A key is bound to one host: its value is {@code <host>;<key>}, and without a host it is a key for ollama.com. It is
  * given out only for a {@code url} on that host, so the keys here are set for the fake server's host,
  * {@code 127.0.0.1}. A key travels over {@code https} only, except to this machine ({@code localhost},
- * {@code 127.0.0.1}), which is how the fake server may speak {@code http}.
+ * {@code 127.0.0.1}, {@code [::1]}), which is how the fake server may speak {@code http}.
  * </p>
  * <p>
  * The Ollama server is a local fake ({@link HttpServer}) that records the {@code Authorization} header of every request;
@@ -407,6 +407,17 @@ class ApiKeyTest {
     void aKeyGoesToTheLoopbackAddressOverHttp() {
         assertEquals(Map.of("Authorization", "Bearer VerySecret123"),
                 headers("127.0.0.1;VerySecret123", "http://127.0.0.1:11434"));
+    }
+
+    @Test
+    void aKeyGoesToTheIpv6LoopbackAddressOverHttp() {
+        assertEquals(Map.of("Authorization", "Bearer VerySecret123"),
+                headers("[::1];VerySecret123", "http://[::1]:11434"));
+    }
+
+    @Test
+    void anotherIpv6AddressIsAnotherMachine() {
+        refusal("[2001:db8::1];VerySecret123", "http://[2001:db8::1]:11434");
     }
 
     @Test

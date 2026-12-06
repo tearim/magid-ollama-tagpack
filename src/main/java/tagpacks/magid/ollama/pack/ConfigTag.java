@@ -119,7 +119,8 @@ import java.util.logging.Logger;
  *   so does a {@code url} that is no http(s) address. No message repeats the value.</li>
  *   <li><b>{@code https} only.</b> A {@code url} with {@code http://} and an {@code api-key} stops the tag with "API KEY
  *   NOT SENT": over http anyone on the way could read the key. The exception is this machine itself,
- *   {@code http://localhost} and {@code http://127.0.0.1} (a local Ollama or gateway that wants a key).</li>
+ *   {@code http://localhost}, {@code http://127.0.0.1} and {@code http://[::1]} (a local Ollama or gateway that wants
+ *   a key; an IPv6 address is written in brackets, in the {@code url} and as the key's host: {@code [::1];<key>}).</li>
  * </ul>
  * <p><b>Example.</b> The keys in the server's environment, here through its {@code .env}:</p>
  * <pre>{@code

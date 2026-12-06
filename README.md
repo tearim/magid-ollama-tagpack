@@ -158,7 +158,7 @@ MAGID_PLUGIN_MAGID__OLLAMA__PACK_ALICE__KEY=alice-page.com;another-key       # <
   with "API KEY NOT SENT" and nothing is sent. Hosts are compared whole (a sub-domain is another host), the host is a
   bare name (no `https://`, port or path), and a malformed value stops with "API KEY MISCONFIGURED".
 - **A key travels over `https` only.** An `http://` `url` with an `api-key` stops with "API KEY NOT SENT", except to
-  this machine itself (`http://localhost`, `http://127.0.0.1`).
+  this machine itself (`http://localhost`, `http://127.0.0.1`, `http://[::1]`).
 - The key goes out as `Authorization: Bearer <key>` with the configuration's chat, streaming and decision requests.
 - A name that isn't set stops the story with "POSSIBLE API KEY LEAKAGE!" (it looks like a key pasted into the story),
   without repeating the value. A key inside the story is accepted only on a dev server, with a deliberately long risk
