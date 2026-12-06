@@ -530,6 +530,11 @@ public final class Utilities {
      * {@link #isDomainApplicable}): a story can't send the server's key to a server of its author's. Only the key
      * goes out, never the host part. A key written into the story follows the same rule.
      * </p>
+     * <p>
+     * <b>A key travels over {@code https} only</b> ({@link #mayCarryAKey}): over {@code http} anyone on the way could
+     * read it. The exception is this machine itself, {@code localhost} and {@code 127.0.0.1}, where a local Ollama or
+     * a gateway speaks {@code http}.
+     * </p>
      * Nothing here logs or prints a key.
      *
      * @param ctx     the tag's context: the pack's settings, whether this is a dev server
@@ -538,8 +543,9 @@ public final class Utilities {
      * @return {@code Authorization: Bearer <key>}, to be passed to every model of the configuration
      * @throws TagException for a name that isn't set (unless the risk attribute allows a key in the story), for the
      *                      risk attribute off a dev server or with another value than {@code tRuEeE!}, for a value
-     *                      that isn't {@code <host>;<key>} or {@code <key>}, for a {@code url} without a host, and
-     *                      for a {@code url} on another host than the key's
+     *                      that isn't {@code <host>;<key>} or {@code <key>}, for a {@code url} without a host, for
+     *                      a {@code url} on another host than the key's, and for an {@code http} {@code url} to
+     *                      another machine
      */
     static Map<String, String> checkAndSetApiKey(TagContext ctx, TagElement element, String url) {
         if ( element == null) return Map.of();
@@ -591,8 +597,28 @@ public final class Utilities {
                     + "MAGID_PLUGIN_MAGID__OLLAMA__PACK_<NAME>=" + urlHost + ";<key> (one host per key; a value without a host is for `"
                     + DEFAULT_KEY_HOST + "` only).", element);
         }
+        if ( !mayCarryAKey(url)) {
+            throw new TagException("API KEY NOT SENT: this <olla-config>'s `url` is an http address, and over http anyone on the way to `"
+                    + urlHost + "` could read " + keyName + ". Write the `url` with https://. Only this machine itself (localhost, "
+                    + "127.0.0.1) may be reached over http with a key.", element);
+        }
         result.put("Authorization", "Bearer " + key.secret());
         return result;
+    }
+
+    /** The hosts a key may be sent to over {@code http}: this machine itself. */
+    private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1");
+
+    /**
+     * Whether a request to {@code url} may carry an API key: over {@code https} always; over {@code http} only to this
+     * machine ({@code localhost}, {@code 127.0.0.1}), where nobody listens on the way.
+     *
+     * @param url an address; one that {@link #hostOf} can't read may carry no key
+     */
+    static boolean mayCarryAKey(String url) {
+        String host = hostOf(url);
+        if ( host == null) return false;
+        return url.strip().regionMatches(true, 0, "https:", 0, 6) || LOCAL_HOSTS.contains(host);
     }
 
     /** The host of a key whose setting names none: Ollama's own cloud. */

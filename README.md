@@ -157,6 +157,8 @@ MAGID_PLUGIN_MAGID__OLLAMA__PACK_ALICE__KEY=alice-page.com;another-key       # <
   for `ollama.com`. It is given out only when the `<olla-config>`'s `url` is on that host; otherwise the story stops
   with "API KEY NOT SENT" and nothing is sent. Hosts are compared whole (a sub-domain is another host), the host is a
   bare name (no `https://`, port or path), and a malformed value stops with "API KEY MISCONFIGURED".
+- **A key travels over `https` only.** An `http://` `url` with an `api-key` stops with "API KEY NOT SENT", except to
+  this machine itself (`http://localhost`, `http://127.0.0.1`).
 - The key goes out as `Authorization: Bearer <key>` with the configuration's chat, streaming and decision requests.
 - A name that isn't set stops the story with "POSSIBLE API KEY LEAKAGE!" (it looks like a key pasted into the story),
   without repeating the value. A key inside the story is accepted only on a dev server, with a deliberately long risk
@@ -165,8 +167,7 @@ MAGID_PLUGIN_MAGID__OLLAMA__PACK_ALICE__KEY=alice-page.com;another-key       # <
   a spending limit; revoke a key that ever appeared in a story, a log or a commit. **Don't** put a key into a story, a
   symbol, or any file that is committed or shipped (`magid.properties`, `magid-ollama-pack.properties`, the jar).
 - **Limits:** the guard protects keys from stories, not from tagpacks (Java code the server trusts). An author who
-  can write stories on your server can still spend your key at its own host (set a spending limit). And a key is sent
-  over `http` as readily as over `https`: write `https` for any host that isn't this machine.
+  can write stories on your server can still spend your key at its own host (set a spending limit).
 
 The full rules, with the lookup order and the failure cases: the Javadoc of `ConfigTag` ("API keys").
 
@@ -209,7 +210,7 @@ story in a Magid client.
 - **Automated tests of `<olla-select>` and `<olla-reply>`** (the filter and the API keys have them; all of them are
   tried live).
 - **`<olla-reply>`'s input fenced with random markers**, as the decision tags fence theirs, and a temperature for it.
-- **No release yet.** Names, attributes and behavior will change.
+- **Version 0.1.0, not published yet.** Names, attributes and behavior may still change.
 
 ## Build
 

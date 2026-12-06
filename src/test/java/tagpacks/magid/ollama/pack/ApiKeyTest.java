@@ -41,7 +41,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * <p>
  * A key is bound to one host: its value is {@code <host>;<key>}, and without a host it is a key for ollama.com. It is
  * given out only for a {@code url} on that host, so the keys here are set for the fake server's host,
- * {@code 127.0.0.1}.
+ * {@code 127.0.0.1}. A key travels over {@code https} only, except to this machine ({@code localhost},
+ * {@code 127.0.0.1}), which is how the fake server may speak {@code http}.
  * </p>
  * <p>
  * The Ollama server is a local fake ({@link HttpServer}) that records the {@code Authorization} header of every request;
@@ -375,6 +376,48 @@ class ApiKeyTest {
         String message = refusal("alice-page.com;VerySecret123", "https://bob-page.com").getMessage();
 
         assertFalse(message.contains("VerySecret123"), "the message goes to logs and pages: " + message);
+    }
+
+    // ─── https only, except to this machine ─────────────────────────────────
+
+    @Test
+    void aKeyIsNotSentOverHttpToAnotherMachine() {
+        assertTrue(refusal("alice-page.com;VerySecret123", "http://alice-page.com").getMessage().contains("API KEY NOT SENT"));
+    }
+
+    @Test
+    void aKeyForOllamaComIsNotSentOverHttp() {
+        refusal("VerySecret123", "http://ollama.com");
+    }
+
+    @Test
+    void theHttpRefusalDoesNotRepeatTheKey() {
+        String message = refusal("alice-page.com;VerySecret123", "http://alice-page.com").getMessage();
+
+        assertFalse(message.contains("VerySecret123"), "the message goes to logs and pages: " + message);
+    }
+
+    @Test
+    void aKeyGoesToLocalhostOverHttp() {
+        assertEquals(Map.of("Authorization", "Bearer VerySecret123"),
+                headers("localhost;VerySecret123", "http://localhost:11434"));
+    }
+
+    @Test
+    void aKeyGoesToTheLoopbackAddressOverHttp() {
+        assertEquals(Map.of("Authorization", "Bearer VerySecret123"),
+                headers("127.0.0.1;VerySecret123", "http://127.0.0.1:11434"));
+    }
+
+    @Test
+    void aHostThatStartsWithLocalhostIsAnotherMachine() {
+        refusal("localhost.evil.net;VerySecret123", "http://localhost.evil.net");
+    }
+
+    @Test
+    void theSchemeIsReadWithoutRegardToCase() {
+        assertEquals(Map.of("Authorization", "Bearer VerySecret123"),
+                headers("alice-page.com;VerySecret123", "HTTPS://alice-page.com"));
     }
 
     // ─── a malformed setting or url ─────────────────────────────────────────

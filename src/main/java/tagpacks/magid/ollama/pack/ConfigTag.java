@@ -117,6 +117,9 @@ import java.util.logging.Logger;
  *   and {@code https://alice-page.com@evil.net/} are other hosts. Any port and path of the host are the host.</li>
  *   <li>An empty host, an empty key or a host that is more than a host stops the tag with "API KEY MISCONFIGURED";
  *   so does a {@code url} that is no http(s) address. No message repeats the value.</li>
+ *   <li><b>{@code https} only.</b> A {@code url} with {@code http://} and an {@code api-key} stops the tag with "API KEY
+ *   NOT SENT": over http anyone on the way could read the key. The exception is this machine itself,
+ *   {@code http://localhost} and {@code http://127.0.0.1} (a local Ollama or gateway that wants a key).</li>
  * </ul>
  * <p><b>Example.</b> The keys in the server's environment, here through its {@code .env}:</p>
  * <pre>{@code
@@ -170,8 +173,7 @@ import java.util.logging.Logger;
  * <p>
  * <b>Limits.</b> The guard protects keys from stories, not from code: any tagpack is Java the server trusts, and can
  * read the environment. A story can still spend a key at the key's own host: an author who may write stories on your
- * server can name your key in a story of theirs (set a spending limit). And a key is sent over {@code http} as readily
- * as over {@code https}: write {@code https} for any host that isn't this machine.
+ * server can name your key in a story of theirs (set a spending limit).
  * </p>
  *
  * @author Mark-Marion Gondelman (Creator)
