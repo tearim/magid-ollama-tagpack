@@ -39,6 +39,11 @@ import static org.junit.jupiter.api.Assertions.*;
  * to the Ollama server as {@code Authorization: Bearer <key>}. A name that isn't set is taken for a key pasted into the
  * story: the tag refuses it loudly, unless the risk attribute says {@code tRuEeE!} on a dev server.
  * <p>
+ * A key is bound to one host: its value is {@code <host>;<key>}, and without a host it is a key for ollama.com. It is
+ * given out only for a {@code url} on that host, so the keys here are set for the fake server's host,
+ * {@code 127.0.0.1}.
+ * </p>
+ * <p>
  * The Ollama server is a local fake ({@link HttpServer}) that records the {@code Authorization} header of every request;
  * it has one model, {@code m}, that can chat. Only a chat needs the key: ollama.com answers {@code /api/tags} and
  * {@code /api/show} without one and {@code /api/chat} with 401 (checked 2026-12-03), so the tests ask nothing of the
@@ -89,6 +94,8 @@ class ApiKeyTest {
     private final Map<String, String> settings = new HashMap<>();
     private HttpServer server;
     private String url;
+    /** Set: the fake server answers a chat with a redirect to this address. */
+    private volatile String redirectChatsTo;
 
     @BeforeEach
     void startTheFakeOllama() throws IOException {
@@ -106,6 +113,12 @@ class ApiKeyTest {
     private void answer(HttpExchange exchange) throws IOException {
         String path = exchange.getRequestURI().getPath();
         seen.add(new Seen(path, exchange.getRequestHeaders().getFirst("Authorization")));
+        if (redirectChatsTo != null && path.equals("/api/chat")) {
+            exchange.getResponseHeaders().add("Location", redirectChatsTo);
+            exchange.sendResponseHeaders(307, -1);
+            exchange.close();
+            return;
+        }
         String body = switch (path) {
             case "/api/tags" -> "{\"models\":[{\"name\":\"" + MODEL + ":latest\",\"model\":\"" + MODEL + ":latest\"}]}";
             case "/api/show" -> "{\"capabilities\":[\"completion\"]}";
@@ -191,7 +204,7 @@ class ApiKeyTest {
 
     @Test
     void theNamedKeyGoesToTheModelAsABearerToken() {
-        settings.put("OLLAMA_CLOUD", "secret-123");
+        settings.put("OLLAMA_CLOUD", "127.0.0.1;secret-123");
         configure(false, Map.of("api-key", "OLLAMA_CLOUD"));
 
         chatOnce();
@@ -235,7 +248,7 @@ class ApiKeyTest {
 
     @Test
     void onADevServerTheRiskAttributeLetsAPastedKeyThrough() {
-        configure(true, Map.of("api-key", "sk-pasted-key", RISK, "tRuEeE!"));
+        configure(true, Map.of("api-key", "127.0.0.1;sk-pasted-key", RISK, "tRuEeE!"));
 
         chatOnce();
 
@@ -254,7 +267,7 @@ class ApiKeyTest {
 
     @Test
     void aNamedKeyWinsOverTheRiskAttribute() {
-        settings.put("OLLAMA_CLOUD", "secret-123");
+        settings.put("OLLAMA_CLOUD", "127.0.0.1;secret-123");
         configure(false, Map.of("api-key", "OLLAMA_CLOUD", RISK, "tRuEeE!"));
 
         chatOnce();
@@ -271,13 +284,194 @@ class ApiKeyTest {
         assertEquals(1, authorizationsOf("/api/tags").size(), "requests: " + seen);
     }
 
-    // ─── checkAndSetApiKey ──────────────────────────────────────────────────
+    // ─── a key is bound to one host: checkAndSetApiKey ──────────────────────
+
+    /** The headers for {@code <olla-config url api-key="KEY">}, with the setting {@code KEY} = {@code value}. */
+    private Map<String, String> headers(String value, String configUrl) {
+        settings.put("KEY", value);
+        return Utilities.checkAndSetApiKey(context(false), element(Map.of("api-key", "KEY")), configUrl);
+    }
+
+    private TagException refusal(String value, String configUrl) {
+        return assertThrows(TagException.class, () -> headers(value, configUrl));
+    }
 
     @Test
-    void aNamedKeyGivesTheAuthorizationHeader() {
-        settings.put("OLLAMA_CLOUD", "secret-123");
+    void aKeyGoesToItsOwnHostWithoutTheHostPart() {
+        assertEquals(Map.of("Authorization", "Bearer VerySecret123"),
+                headers("alice-page.com;VerySecret123", "https://alice-page.com"));
+    }
 
-        assertEquals(Map.of("Authorization", "Bearer secret-123"),
-                Utilities.checkAndSetApiKey(context(false), element(Map.of("api-key", "OLLAMA_CLOUD"))));
+    @Test
+    void aKeyWithoutAHostIsAKeyForOllamaCom() {
+        assertEquals(Map.of("Authorization", "Bearer VerySecret123"), headers("VerySecret123", "https://ollama.com"));
+    }
+
+    @Test
+    void aKeyWithoutAHostIsRefusedOnAnotherHost() {
+        refusal("VerySecret123", "https://alice-page.com");
+    }
+
+    @Test
+    void aKeyIsRefusedOnAnotherHostThanItsOwn() {
+        refusal("alice-page.com;VerySecret123", "https://bob-page.com");
+    }
+
+    @Test
+    void aSubDomainIsAnotherHost() {
+        refusal("alice-page.com;VerySecret123", "https://api.alice-page.com");
+    }
+
+    @Test
+    void aHostThatStartsWithTheKeysHostIsAnotherHost() {
+        refusal("VerySecret123", "https://ollama.com.evil.net");
+    }
+
+    @Test
+    void aHostThatEndsWithTheKeysHostIsAnotherHost() {
+        refusal("VerySecret123", "https://evil-ollama.com");
+    }
+
+    @Test
+    void theKeysHostAsTheUrlsUserIsAnotherHost() {
+        refusal("VerySecret123", "https://ollama.com@evil.net/");
+    }
+
+    @Test
+    void theKeysHostInTheUrlsPathIsAnotherHost() {
+        refusal("VerySecret123", "https://evil.net/ollama.com");
+    }
+
+    @Test
+    void hostsAreComparedWithoutRegardToCase() {
+        assertEquals(Map.of("Authorization", "Bearer VerySecret123"),
+                headers("Alice-Page.com;VerySecret123", "https://ALICE-page.COM/v1"));
+    }
+
+    @Test
+    void anyPortAndPathOfTheHostIsTheHost() {
+        assertEquals(Map.of("Authorization", "Bearer VerySecret123"),
+                headers("alice-page.com;VerySecret123", "https://alice-page.com:8443/ollama"));
+    }
+
+    @Test
+    void aKeyMayContainSemicolons() {
+        assertEquals(Map.of("Authorization", "Bearer Very;Secret;123"),
+                headers("alice-page.com;Very;Secret;123", "https://alice-page.com"));
+    }
+
+    @Test
+    void theRefusalNamesTheKeyAndBothHosts() {
+        String message = refusal("alice-page.com;VerySecret123", "https://bob-page.com").getMessage();
+
+        assertAll(
+                () -> assertTrue(message.contains("`KEY`"), message),
+                () -> assertTrue(message.contains("alice-page.com"), message),
+                () -> assertTrue(message.contains("bob-page.com"), message));
+    }
+
+    @Test
+    void theRefusalDoesNotRepeatTheKey() {
+        String message = refusal("alice-page.com;VerySecret123", "https://bob-page.com").getMessage();
+
+        assertFalse(message.contains("VerySecret123"), "the message goes to logs and pages: " + message);
+    }
+
+    // ─── a malformed setting or url ─────────────────────────────────────────
+
+    @Test
+    void anEmptyHostIsMisconfigured() {
+        assertTrue(refusal(";VerySecret123", "https://ollama.com").getMessage().contains("API KEY MISCONFIGURED"));
+    }
+
+    @Test
+    void anEmptyKeyIsMisconfigured() {
+        assertTrue(refusal("alice-page.com;", "https://alice-page.com").getMessage().contains("API KEY MISCONFIGURED"));
+    }
+
+    @Test
+    void aHostWithASchemeIsMisconfigured() {
+        assertTrue(refusal("https://alice-page.com;VerySecret123", "https://alice-page.com").getMessage()
+                .contains("API KEY MISCONFIGURED"));
+    }
+
+    @Test
+    void aHostWithAPortIsMisconfigured() {
+        assertTrue(refusal("alice-page.com:443;VerySecret123", "https://alice-page.com").getMessage()
+                .contains("API KEY MISCONFIGURED"));
+    }
+
+    @Test
+    void aHostWithAPathIsMisconfigured() {
+        assertTrue(refusal("alice-page.com/v1;VerySecret123", "https://alice-page.com").getMessage()
+                .contains("API KEY MISCONFIGURED"));
+    }
+
+    @Test
+    void theMisconfigurationMessageDoesNotRepeatTheValue() {
+        String message = refusal("https://alice-page.com;VerySecret123", "https://alice-page.com").getMessage();
+
+        assertFalse(message.contains("VerySecret123"), "the message goes to logs and pages: " + message);
+    }
+
+    @Test
+    void aUrlWithoutASchemeIsRefused() {
+        refusal("VerySecret123", "ollama.com");
+    }
+
+    @Test
+    void aUrlThatIsNoHttpAddressIsRefused() {
+        refusal("VerySecret123", "file:///ollama.com");
+    }
+
+    @Test
+    void anApiKeysTextDoesNotShowTheKey() {
+        assertFalse(new Utilities.ApiKey("alice-page.com", "VerySecret123").toString().contains("VerySecret123"));
+    }
+
+    // ─── nothing leaves the server ──────────────────────────────────────────
+
+    @Test
+    void aKeyForAnotherHostIsNeverSentToTheServer() {
+        settings.put("OLLAMA_CLOUD", "secret-123");   // no host: a key for ollama.com, and the url is the fake server's
+
+        assertThrows(TagException.class, () -> configure(false, Map.of("api-key", "OLLAMA_CLOUD")));
+
+        assertTrue(seen.isEmpty(), "requests: " + seen);
+    }
+
+    @Test
+    void aKeyWrittenIntoTheStoryIsBoundToItsHostToo() {
+        assertThrows(TagException.class, () -> configure(true, Map.of("api-key", "sk-pasted-key", RISK, "tRuEeE!")));
+    }
+
+    @Test
+    void aRedirectToAnotherServerDoesNotCarryTheKey() throws IOException {
+        List<Seen> elsewhere = new CopyOnWriteArrayList<>();
+        HttpServer other = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        other.createContext("/", exchange -> {
+            elsewhere.add(new Seen(exchange.getRequestURI().getPath(), exchange.getRequestHeaders().getFirst("Authorization")));
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        other.start();
+        try {
+            redirectChatsTo = "http://localhost:" + other.getAddress().getPort() + "/api/chat";
+            settings.put("OLLAMA_CLOUD", "127.0.0.1;secret-123");
+            configure(false, Map.of("api-key", "OLLAMA_CLOUD"));
+
+            try {
+                chatOnce();
+            } catch (RuntimeException expected) {
+                // a redirect is no answer: the chat fails
+            }
+
+            // asked once, or once more per retry: a redirect is a failed request
+            assertEquals(List.of("Bearer secret-123"), authorizationsOf("/api/chat").stream().distinct().toList(),
+                    "precondition: the chat was asked, with the key");
+            assertTrue(elsewhere.stream().allMatch(request -> request.authorization() == null), "the other server got: " + elsewhere);
+        } finally {
+            other.stop(0);
+        }
     }
 }

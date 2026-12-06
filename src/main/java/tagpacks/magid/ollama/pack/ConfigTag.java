@@ -104,10 +104,25 @@ import java.util.logging.Logger;
  * {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_*} variables: {@code api-key="AWS_SECRET_ACCESS_KEY"} looks for
  * {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_AWS_SECRET_ACCESS_KEY}, never for the server's own secrets.
  * </p>
- * <p><b>Example.</b> The key in the server's environment, here through its {@code .env}:</p>
+ * <p>
+ * <b>A key belongs to one host.</b> The value is {@code <host>;<key>}: {@code alice-page.com;0123abcd...}. It is split
+ * at the first {@code ;} (a host can't contain one, a key may). A value without {@code ;} is a key for
+ * {@code ollama.com}. The key is given out only when this tag's {@code url} is on that host; otherwise the tag stops
+ * with "API KEY NOT SENT" and nothing is sent, so a story can't send the server's key to a server of its author's.
+ * </p>
+ * <ul>
+ *   <li>The host is a bare host name or IP address: no {@code https://}, no port, no path. One key has one host;
+ *   another server gets another key.</li>
+ *   <li>Hosts are compared whole, without regard to case: {@code api.alice-page.com}, {@code alice-page.com.evil.net}
+ *   and {@code https://alice-page.com@evil.net/} are other hosts. Any port and path of the host are the host.</li>
+ *   <li>An empty host, an empty key or a host that is more than a host stops the tag with "API KEY MISCONFIGURED";
+ *   so does a {@code url} that is no http(s) address. No message repeats the value.</li>
+ * </ul>
+ * <p><b>Example.</b> The keys in the server's environment, here through its {@code .env}:</p>
  * <pre>{@code
  * # .env next to the server: git-ignored, never committed
- * MAGID_PLUGIN_MAGID__OLLAMA__PACK_OLLAMA__CLOUD=0123abcd...
+ * MAGID_PLUGIN_MAGID__OLLAMA__PACK_OLLAMA__CLOUD=0123abcd...                  # no host: for ollama.com
+ * MAGID_PLUGIN_MAGID__OLLAMA__PACK_ALICE__KEY=alice-page.com;4567efgh...      # for alice-page.com only
  * }</pre>
  * <p>and in the story, a hosted model for the replies beside a local one for the decisions:</p>
  * <pre>{@code
@@ -154,9 +169,9 @@ import java.util.logging.Logger;
  * </ul>
  * <p>
  * <b>Limits.</b> The guard protects keys from stories, not from code: any tagpack is Java the server trusts, and can
- * read the environment. And the key goes to the {@code url} of the same {@code <olla-config>}: an author who may write
- * stories on your server can name your key and their own URL. On a server that runs stories you don't trust,
- * configure no keys there.
+ * read the environment. A story can still spend a key at the key's own host: an author who may write stories on your
+ * server can name your key in a story of theirs (set a spending limit). And a key is sent over {@code http} as readily
+ * as over {@code https}: write {@code https} for any host that isn't this machine.
  * </p>
  *
  * @author Mark-Marion Gondelman (Creator)
@@ -179,8 +194,9 @@ public class ConfigTag extends MagidTag {
     public Map<String, String> process(TagElement element, String context) {
 
         Map<String, String> apiKeyMap = new HashMap<>();
+        String url = getAttributeAsString("url");
         if ( element.hasAttribute("api-key")) {
-            apiKeyMap = Utilities.checkAndSetApiKey(tagContext, element);
+            apiKeyMap = Utilities.checkAndSetApiKey(tagContext, element, url);
         }
         if ( !element.hasAttribute("model")) {
             throw new MissingTagAttributeException(element, "model", "the model's name, e.g. llama3");
@@ -194,7 +210,7 @@ public class ConfigTag extends MagidTag {
                 maxRetries = Integer.parseInt(getAttributeAsString("max-retries"));
             } catch (NumberFormatException _) {}
         }
-        String url = getAttributeAsString("url");
+
         String where = Utilities.stashPrefix(getAttributeAsString("stash-in"));
         if ( where == null ) {
             throw new BadTagAttributeException(element, "stash-in", "if it is set, it must be `story` (the default) or `caller`");

@@ -523,18 +523,30 @@ public final class Utilities {
      *   and this is a dev server: the attribute's value is taken as the key itself, with a loud warning on every
      *   run. Off a dev server, or with another value, the tag stops.</li>
      * </ul>
+     * <p>
+     * <b>A key is bound to one host.</b> The value is {@code <host>;<key>} ({@code alice-page.com;VerySecret123}),
+     * split at the first {@code ;} (a host can't contain one, a key may); a value without {@code ;} is a key for
+     * {@link #DEFAULT_KEY_HOST}. The key is given out only when {@code url}'s host is that host ({@link #hostOf},
+     * {@link #isDomainApplicable}): a story can't send the server's key to a server of its author's. Only the key
+     * goes out, never the host part. A key written into the story follows the same rule.
+     * </p>
      * Nothing here logs or prints a key.
      *
      * @param ctx     the tag's context: the pack's settings, whether this is a dev server
      * @param element the {@code <olla-config>}, which has an {@code api-key}; {@code null} gives no headers
+     * @param url     the {@code <olla-config>}'s {@code url}: where the key would go
      * @return {@code Authorization: Bearer <key>}, to be passed to every model of the configuration
-     * @throws TagException for a name that isn't set (unless the risk attribute allows a key in the story), or for
-     *                      the risk attribute off a dev server or with another value than {@code tRuEeE!}
+     * @throws TagException for a name that isn't set (unless the risk attribute allows a key in the story), for the
+     *                      risk attribute off a dev server or with another value than {@code tRuEeE!}, for a value
+     *                      that isn't {@code <host>;<key>} or {@code <key>}, for a {@code url} without a host, and
+     *                      for a {@code url} on another host than the key's
      */
-    static Map<String, String> checkAndSetApiKey(TagContext ctx, TagElement element) {
+    static Map<String, String> checkAndSetApiKey(TagContext ctx, TagElement element, String url) {
         if ( element == null) return Map.of();
         String candidate = ctx.pluginProps().get(element.attribute("api-key"));
         Map<String, String> result = new HashMap<>();
+        // a key written into the story has no name: the attribute is the key, and no message may repeat it
+        boolean named = !candidate.isEmpty();
         if ( candidate.isEmpty()) {
             if ( element.hasAttribute(RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED)) {
                 if ( !ctx.isDevMode() ) {
@@ -565,7 +577,115 @@ public final class Utilities {
                 logger.warning("You should delete `" + RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED+ "` attribute from your story. You're using a well-configured API KEY!");
             }
         }
-        result.put("Authorization", "Bearer " + candidate);
+        String keyName = named ? "the key `" + element.attribute("api-key") + "`" : "the key written into the story";
+        ApiKey key = parseApiKey(candidate, keyName, element);
+        String urlHost = hostOf(url);
+        if ( urlHost == null) {
+            throw new TagException("`url` must be an http or https address with a host, e.g. https://ollama.com, for " + keyName
+                    + " to be sent there. Nothing was sent.", element);
+        }
+        if ( !isDomainApplicable(key.host(), urlHost)) {
+            throw new TagException("API KEY NOT SENT: " + keyName + " is for the host `" + key.host() + "`, and this <olla-config>'s `url` is on `"
+                    + urlHost + "`. A key goes only to its own host, so that a story can't send it elsewhere. If `" + urlHost
+                    + "` is the right server, set the key for it in the server's environment or .env: "
+                    + "MAGID_PLUGIN_MAGID__OLLAMA__PACK_<NAME>=" + urlHost + ";<key> (one host per key; a value without a host is for `"
+                    + DEFAULT_KEY_HOST + "` only).", element);
+        }
+        result.put("Authorization", "Bearer " + key.secret());
         return result;
+    }
+
+    /** The host of a key whose setting names none: Ollama's own cloud. */
+    static final String DEFAULT_KEY_HOST = "ollama.com";
+
+    /**
+     * An API key as the pack's settings hold it: the one host it may be sent to, and the key itself.
+     *
+     * @param host   the host, in lower case (ASCII form)
+     * @param secret the key; never logged
+     */
+    record ApiKey(String host, String secret) {
+        /** The host only: a record's default text would print the key. */
+        @Override public String toString() { return "ApiKey[host=" + host + "]"; }
+    }
+
+    /**
+     * Reads a key's setting: {@code <host>;<key>}, split at the first {@code ;}, or {@code <key>} alone, which is a key
+     * for {@link #DEFAULT_KEY_HOST}. The host is a bare host name or IP address: no scheme, port, path or user.
+     *
+     * @param value   the setting's value
+     * @param keyName how messages call this key (its name, never its value)
+     * @param element the tag, for the exception
+     * @throws TagException for an empty host, an empty key or a host that isn't a bare host; the message tells how to
+     *                      set a key and doesn't repeat the value
+     */
+    static ApiKey parseApiKey(String value, String keyName, TagElement element) {
+        int cut = value.indexOf(';');
+        String host = cut < 0 ? DEFAULT_KEY_HOST : normalizeHost(value.substring(0, cut));
+        String secret = (cut < 0 ? value : value.substring(cut + 1)).strip();
+        if ( host == null || secret.isEmpty()) {
+            throw new TagException("API KEY MISCONFIGURED: " + keyName + " must be set as <host>;<key>, e.g. "
+                    + "MAGID_PLUGIN_MAGID__OLLAMA__PACK_<NAME>=alice-page.com;<key>, or as <key> alone for `" + DEFAULT_KEY_HOST
+                    + "`. The host is a bare host name (no https://, no port, no path), and one key has one host. "
+                    + "Nothing was sent.", element);
+        }
+        return new ApiKey(host, secret);
+    }
+
+    /**
+     * Whether a key for {@code keyHost} may go to {@code urlHost}: only when they are the same host, compared whole and
+     * without regard to case. A sub-domain is another host, and so is a name that merely contains the key's host
+     * ({@code ollama.com.evil.net}, {@code evil-ollama.com}).
+     *
+     * @param keyHost the key's host ({@link ApiKey#host})
+     * @param urlHost the host the request goes to ({@link #hostOf})
+     */
+    public static boolean isDomainApplicable(String keyHost, String urlHost) {
+        return keyHost != null && urlHost != null && keyHost.equals(urlHost);
+    }
+
+    /**
+     * The host an {@code http}/{@code https} address leads to, as {@link java.net.URI} reads it (Java's HTTP client reads
+     * it the same way), in lower case: {@code https://ollama.com@evil.net/} leads to {@code evil.net}.
+     *
+     * @return the host, or {@code null} for an address that is malformed, has no host or is not http(s)
+     */
+    static String hostOf(String url) {
+        if ( url == null) return null;
+        try {
+            java.net.URI uri = new java.net.URI(url.strip());
+            String scheme = uri.getScheme();
+            if ( scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))) return null;
+            return normalizeHost(uri.getHost());
+        } catch (java.net.URISyntaxException e) {
+            return null;
+        }
+    }
+
+    /**
+     * A bare host in its comparable form: lower case, international names in their ASCII form, no trailing dot.
+     *
+     * @return the host, or {@code null} when {@code host} is empty or is more than a host (a scheme, a port, a path, a
+     * user) or not a valid one
+     */
+    private static String normalizeHost(String host) {
+        if ( host == null) return null;
+        String h = host.strip();
+        if ( h.endsWith(".")) h = h.substring(0, h.length() - 1);
+        if ( h.isEmpty()) return null;
+        try {
+            if ( !h.startsWith("[")) h = java.net.IDN.toASCII(h, java.net.IDN.USE_STD3_ASCII_RULES);
+            h = h.toLowerCase(Locale.ROOT);
+            // the text must be a host and nothing else: the URI built from it has this host, and no port, user or path
+            java.net.URI probe = new java.net.URI("https://" + h);
+            if ( probe.getHost() == null || !probe.getHost().equalsIgnoreCase(h) || probe.getPort() != -1
+                    || probe.getRawUserInfo() != null || !probe.getRawPath().isEmpty()
+                    || probe.getRawQuery() != null || probe.getRawFragment() != null) {
+                return null;
+            }
+            return h;
+        } catch (IllegalArgumentException | java.net.URISyntaxException e) {
+            return null;
+        }
     }
 }
