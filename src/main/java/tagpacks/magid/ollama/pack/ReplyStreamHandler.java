@@ -7,9 +7,9 @@ import dev.langchain4j.model.chat.response.PartialResponseContext;
 import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
 
 /**
- * Feeds a streamed {@code <olla-reply>} (development-docs/STREAMING-DESIGN.md §12): each token the model sends is
+ * Feeds a streamed {@code <olla-reply>}: each token the model sends is
  * appended to the reply's {@link TagStream}, the complete answer ends it, an error ends it as failed with the tag's
- * {@code default}. When the stream is cancelled (the scene changed), it cancels the model's answer, so no more tokens
+ * {@code fallback}. When the stream is cancelled (the scene changed), it cancels the model's answer, so no more tokens
  * are generated for it.
  * <p>
  * langchain4j calls it on its own thread: it touches nothing but its stream, never the story or the session.

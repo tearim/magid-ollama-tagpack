@@ -13,6 +13,7 @@ import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.ollama.OllamaChatModel;
 import dev.langchain4j.model.output.FinishReason;
+import tagpacks.magid.ollama.pack.utilities.Utilities;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,46 +21,35 @@ import java.util.Map;
 import java.util.logging.Logger;
 
 /**
- * {@code <olla-reply request="…" [persona="…"] [model-id="…"] [stream="no"] [warm-up="…"] [fallback="…"]/>}: asks a
- * model configured by {@code <olla-config>} and prints its answer.
+ * {@code <olla-reply>}: asks a model configured by {@code <olla-config>} and prints its answer.
+ * <pre>{@code
+ * <olla-persona id="butler" rule="You are a butler. You answer politely, in two sentences."/>
+ * ...
+ * <description>
+ *     The butler bows. <olla-reply request="{question}" persona="butler" model-id="clerk" warm-up="The butler thinks…"
+ *     fallback="The butler says nothing."/>
+ * </description>
+ * }</pre>
  * <ul>
- *   <li>{@code request}: what the model is asked (evaluated, so {@code {question}} works);</li>
- *   <li>{@code persona}: the id of a persona defined by {@code <olla-persona>}, the role the model answers in; an
- *   undefined persona is logged, and the model answers without one;</li>
- *   <li>{@code model-id}: the {@code id} of an {@code <olla-config>}; without it, the default model;</li>
- *   <li>{@code stream}: {@code no} asks for the whole answer at once even when the client takes streamed texts (for a
- *   reply the story needs whole);</li>
- *   <li>{@code warm-up}: what a streamed reply shows until the model's first words (e.g. "The butler is answering…");
- *   without it, nothing;</li>
- *   <li>{@code fallback}: what the reply shows if the model can't answer (the error goes to the log); without it,
- *   nothing.</li>
+ *   <li>{@code request}: what the model is asked;</li>
+ *   <li>{@code persona}: the id of an {@code <olla-persona>}, the role the model answers in; an undefined one is
+ *   logged, and the model answers without a role;</li>
+ *   <li>{@code model-id}: the {@code id} of an {@code <olla-config>}; without it, the default model. A model that was
+ *   never configured stops the story;</li>
+ *   <li>{@code warm-up}: what a streamed reply shows until the model's first words;</li>
+ *   <li>{@code fallback}: what the reply shows if the model can't answer (it is missing or unreachable, it times out,
+ *   its answer is empty or cut off); without it, nothing. The error goes to the log;</li>
+ *   <li>{@code stream="no"}: wait for the whole answer even when the client takes streamed texts.</li>
  * </ul>
  * <p>
- * <b>When the model can't answer</b>, the story goes on with the {@code fallback}:
- * </p>
- * <ul>
- *   <li>the model was configured but the server doesn't have it, or couldn't be reached
- *   ({@link Constants.ModelStatus#NOT_FOUND}, {@link Constants.ModelStatus#GENERIC_ERROR}): the model isn't asked;</li>
- *   <li>a streamed answer fails: the stream ends as failed, showing the fallback ({@link ReplyStreamHandler});</li>
- *   <li>an unstreamed answer times out, comes back empty, or stops before its end (any finish reason but
- *   {@code STOP}, e.g. the model's length limit): the fallback is printed in place of the answer.</li>
- * </ul>
- * <p>
- * A model id that no {@code <olla-config>} set up (no status) is the author's error, and the story stops.
- * </p>
- * The system message is the model's guideline, then the persona's rule (none if both are empty, so the model's own
- * defaults apply); the request is the user message.
- * <p>
- * In a description the answer joins the text around it; in an action it is narrated. Each rendering asks the model
- * again: a description is rendered again on every action in its scene.
+ * When the client takes streamed texts, the answer arrives word by word after the scene ({@link ReplyStreamHandler});
+ * otherwise the tag waits for the whole answer.
  * </p>
  * <p>
- * <b>Streaming</b> (development-docs/STREAMING-DESIGN.md §12): when the client takes streamed texts, the reply is the
- * stream's placeholder and the answer arrives token by token ({@link ReplyStreamHandler}); the response doesn't wait
- * for the model. Otherwise (the client doesn't stream, the session's limit of open streams is reached, {@code
- * stream="no"}, or a model configured before the pack kept streaming twins) the model is asked for the whole answer
- * and the tag waits for it.
+ * In a description the answer joins the text around it; in an action it is narrated. A description is rendered again
+ * on every action in its scene, and each rendering asks the model again.
  * </p>
+ * The model's system message is its {@code guideline} ({@code <olla-config>}), then the persona's rule.
  *
  * @author Mark-Marion Gondelman (Creator)
  * @author JavaDocs: Claude Code (Model: claude-opus-5-5)

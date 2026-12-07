@@ -9,62 +9,115 @@ import com.zarterstein.magid.api.tags.TagElement;
 import com.zarterstein.magid.api.tags.TagException;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
 import dev.langchain4j.model.decision.request.DecisionRequest;
-import dev.langchain4j.model.decision.request.YesNoQuestion;
+import dev.langchain4j.model.decision.request.ChoiceQuestion;
+import dev.langchain4j.model.decision.response.ChoiceAnswer;
 import dev.langchain4j.model.decision.response.DecisionAnswer;
 import dev.langchain4j.model.decision.response.DecisionResponse;
-import dev.langchain4j.model.decision.response.YesNoAnswer;
+import tagpacks.magid.ollama.pack.utilities.Utilities;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
- * {@code <olla-filter>}: the model judges criteria that are independent of each other, and each
- * {@code <olla-for-choice>} shows or hides a choice by them (LLM-TAGPACK-DESIGN §5.2). What it shares with the other
- * decision tags (the rule, the flags, the assessments, the routes) is in {@link AbstractRuleBasedDecisionTag}.
+ * {@code <olla-filter>}: a model reads the player's input and shows or hides the scene's choices by it.
+ * <pre>{@code
+ * <olla-filter input="{user.answer}" rule="You triage messages sent to a bank's support desk." model-id="judge">
+ *     <olla-for-choice target="login"       show-when="they need help signing in"/>
+ *     <olla-for-choice target="wire"        show-when="they want to send money"
+ *                                           hide-when="the payee may be a sanctioned person"/>
+ *     <olla-for-choice target="vault@cellar" hide-when="they are in a hurry" receiver="$doors"/>
+ *     <olla-flag name="urgent" when="they are in a hurry" receiver="$urgent"/>
+ * </olla-filter>
+ * }</pre>
  * <p>
- * {@code <olla-for-choice target="key" show-when="…" hide-when="…" [receiver="…"]/>}: {@code target} names an existing choice,
- * {@code key@scene} for another scene's; the filter never creates one. At least one of {@code show-when} and
- * {@code hide-when}, or both. The criteria are numbered {@code c1…cn}, the same text once: the model sees only those
- * keys and texts, never a choice, a scene or a symbol (§4 rule 5).
+ * The tag's own attributes ({@code input}, {@code rule}, {@code model-id}, …) and the children {@code <olla-rule>},
+ * {@code <olla-flag>} and {@code <olla-assess>} are those of every decision tag:
+ * {@link AbstractRuleBasedDecisionTag}. It runs in an action or {@code <on-entry>} and prints nothing.
  * </p>
- * <table>
- *   <caption>What the model's judgement does to a choice</caption>
- *   <tr><td>{@code show-when} holds</td><td>shown</td></tr>
- *   <tr><td>{@code hide-when} holds</td><td>hidden</td></tr>
- *   <tr><td>both hold</td><td>hidden: the hide rule wins</td></tr>
- *   <tr><td>neither holds</td><td>unchanged</td></tr>
- *   <tr><td>a timeout, an error, an unusable answer</td><td>unchanged, and no flag or assessment written</td></tr>
- * </table>
- * Unchanged lets the author set the safe starting state ({@code listed="false"}) and lets filters build on each other
- * over turns. No receiver of its own, no fallback, no text: an {@code <olla-for-choice receiver="…">} gets the whole
- * filter's counts ({@link #countsText}), so a story can tell whether any door opened.
+ * <p><b>{@code <olla-for-choice>}</b>, at least one:</p>
+ * <ul>
+ *   <li>{@code target}: the key of an existing choice, {@code key@scene} for a choice of another scene;</li>
+ *   <li>{@code show-when}, {@code hide-when}: when the model should show or hide the choice, in plain words; one of
+ *   them or both;</li>
+ *   <li>{@code receiver}: a symbol that gets the filter's counts (below).</li>
+ * </ul>
+ * <p>
+ * For each choice the model gives one answer: {@value #SHOW}, {@value #HIDE} or {@value #NEITHER}. {@value #SHOW}
+ * shows the choice, {@value #HIDE} hides it, {@value #NEITHER} leaves it as it is. So start a choice the filter
+ * should open with {@code listed="false"}. The choices are judged independently: any number may open or close.
+ * </p>
+ * <p>
+ * If the model fails or its answer can't be used, nothing changes: no choice, no flag, no assessment, no counts.
+ * </p>
+ * <p>
+ * <b>The counts</b> tell the story what the whole filter did: {@code opened,closed,unchanged} for the current scene,
+ * {@code ;;}, then the same for the other scenes, e.g. {@code 1,0,1;;0,1,0}. Every {@code receiver} of the filter
+ * gets the same string.
+ * </p>
+ * The model sees only the rule, the input and the {@code show-when}/{@code hide-when} texts, never a choice's key or
+ * a scene's name.
  *
  * @author Mark-Marion Gondelman (Creator)
- * @author Code: Claude Code (agentic implementation: the choices, their criteria, the answer and the decision route)
+ * @author Code: Claude Code (agentic implementation: the choices, their questions, the answer and the decision route)
+ * @author JavaDocs: Claude Code (Model: claude-opus-5-5)
  */
 @MagidXmlTag(target = "filter", types = {SemanticType.DYNAMIC_GENERATOR})
 public class FilterTag extends AbstractRuleBasedDecisionTag{
 
-    /** The first letter of a criterion's key ({@code c1}, {@code c2}, …). */
-    private static final String CRITERION_KEY_PREFIX = "c";
+    /** The first letter of a question's key ({@code c1}, {@code c2}, …). */
+    private static final String QUESTION_KEY_PREFIX = "c";
+
+    /** The answer that shows the choice: its {@code show-when} fits the input. */
+    static final String SHOW = "show";
+    /** The answer that hides the choice: its {@code hide-when} fits the input. */
+    static final String HIDE = "hide";
+    /** The answer that leaves the choice as it is. */
+    static final String NEITHER = "neither";
+    /** When the model should answer {@link #NEITHER}. */
+    static final String NEITHER_WHEN = "nothing else fits the input, or you can't tell";
+
+    /**
+     * What the model is asked about a choice: one answer out of {@link #SHOW}, {@link #HIDE} and {@link #NEITHER}.
+     *
+     * @param showWhen when to answer {@link #SHOW}; {@code null} without {@code show-when}: then it is not offered
+     * @param hideWhen when to answer {@link #HIDE}; {@code null} without {@code hide-when}: then it is not offered
+     */
+    record ShowOrHide(String showWhen, String hideWhen) {
+
+        /** The answers the model may give, each with when to give it: {@link #NEITHER} always, and last. */
+        Map<String, String> answers() {
+            Map<String, String> answers = new LinkedHashMap<>();
+            if ( showWhen != null ) answers.put(SHOW, showWhen);
+            if ( hideWhen != null ) answers.put(HIDE, hideWhen);
+            answers.put(NEITHER, NEITHER_WHEN);
+            return answers;
+        }
+
+        /** The question for a decision model: the rule its text (a decision request has no instruction of its own). */
+        ChoiceQuestion asChoiceQuestion(String rule) {
+            return ChoiceQuestion.builder().text(rule).options(answers()).build();
+        }
+    }
 
     /**
      * A choice the filter shows or hides.
      *
      * @param sceneId the choice's scene
      * @param trigger the choice's key in its scene
-     * @param showKey the key of its {@code show-when} criterion; {@code null} without one
-     * @param hideKey the key of its {@code hide-when} criterion; {@code null} without one
+     * @param questionKey the key of its question ({@link #questions})
      * @param receiver the symbol that gets the filter's counts ({@link #countsText}); {@code null} without one
      */
-    private record ForChoice(String sceneId, String trigger, String showKey, String hideKey, String receiver) {}
+    private record ForChoice(String sceneId, String trigger, String questionKey, String receiver) {}
 
-    /** Each criterion's text and its key, so that the same text is judged once. */
-    private final Map<String, String> criterionKeys = new HashMap<>();
+    /** Each question and its key, so that the same pair of texts is asked once. */
+    private final Map<ShowOrHide, String> questionKeys = new HashMap<>();
+    /** The questions by their keys ({@code c1…cn}), in the author's order. */
+    private final Map<String, ShowOrHide> questions = new LinkedHashMap<>();
     /** The choices, in the author's order. */
     private final List<ForChoice> forChoices = new ArrayList<>();
 
@@ -94,7 +147,7 @@ public class FilterTag extends AbstractRuleBasedDecisionTag{
         if ( callModelAs.equals(CHAT)) {
             buildChatSchema(List.of(this::addChoiceProperty));
             buildChatMessages(Map.of(
-                    "FOR_CHOICES", choiceText(options)));
+                    "FOR_CHOICES", questionsText()));
             buildChatRequest();
             queryChatAndProcessResult(element);
         } else if ( callModelAs.equals(DECISION)) {
@@ -106,8 +159,8 @@ public class FilterTag extends AbstractRuleBasedDecisionTag{
     }
 
     /**
-     * Reads an {@code <olla-for-choice>}: its target, which must name an existing choice, and its criteria, each
-     * numbered once ({@link #options} holds each key's text).
+     * Reads an {@code <olla-for-choice>}: its target, which must name an existing choice, and its question, numbered
+     * once ({@link #questions}).
      *
      * @throws BadTagAttributeException without a target, for a target that names no choice, or without
      *                                  {@code show-when} and {@code hide-when}
@@ -131,136 +184,146 @@ public class FilterTag extends AbstractRuleBasedDecisionTag{
                     + "` has no choice `" + trigger + "`; the filter never creates one");
         }
         forChoices.add(new ForChoice(sceneId, trigger,
-                show.isEmpty() ? null : criterionKey(show),
-                hide.isEmpty() ? null : criterionKey(hide),
+                questionKey(new ShowOrHide(show.isEmpty() ? null : show, hide.isEmpty() ? null : hide)),
                 el.hasAttribute("receiver") ? el.attribute("receiver") : null));
     }
 
-    /** The key of a criterion's text: the one it already has, or the next {@code c<n>}. */
-    private String criterionKey(String text) {
-        return criterionKeys.computeIfAbsent(text, t -> {
-            String key = CRITERION_KEY_PREFIX + (options.size() + 1);
-            options.put(key, t);
+    /** The key of a question: the one it already has, or the next {@code c<n>}. */
+    private String questionKey(ShowOrHide question) {
+        return questionKeys.computeIfAbsent(question, q -> {
+            String key = QUESTION_KEY_PREFIX + (questions.size() + 1);
+            questions.put(key, q);
             return key;
         });
     }
 
     /**
-     * At least one {@code <olla-for-choice>}; the criteria's keys are the answer's first keys. A flag or an assessment
+     * At least one {@code <olla-for-choice>}; the questions' keys are the answer's first keys. A flag or an assessment
      * may not be named like one of them.
      */
     private void requireForChoiceKey() {
         if ( forChoices.isEmpty() ) {
             throw new TagException("`" + element.name() + "` needs at least one <" + prefix() + "for-choice>", element);
         }
-        for ( String key : options.keySet() ) {
+        for ( String key : questions.keySet() ) {
             if ( flags.containsKey(key) || assessments.containsKey(key) ) {
-                throw new TagException("`" + element.name() + "`: `" + key + "` is the key of a criterion of its <"
+                throw new TagException("`" + element.name() + "`: `" + key + "` is the key of a question of its <"
                         + prefix() + "for-choice>s; name the flag or assessment otherwise", element);
             }
         }
-        keys.addAll(options.keySet());
+        keys.addAll(questions.keySet());
     }
 
-    /** Each criterion: a boolean, true when it holds. */
+    /** Each question: one of its answers. */
     private void addChoiceProperty(JsonObjectSchema.Builder schema) {
-        options.keySet().forEach(schema::addBooleanProperty);
+        questions.forEach((key, question) -> schema.addEnumProperty(key, new ArrayList<>(question.answers().keySet())));
     }
 
-    /** The criteria for the prompt: their keys and texts, never a choice's or a scene's name. */
-    private String choiceText(Map<String, String> criteria) {
+    /** The questions for the prompt: their keys, answers and texts, never a choice's or a scene's name. */
+    private String questionsText() {
         StringBuilder sb = new StringBuilder();
-        sb.append("CRITERION NAMES ARE GIVEN AS ``name``.\n");
-        for ( Map.Entry<String, String> entry : criteria.entrySet()) {
-            sb.append("``").append(entry.getKey()).append("`` SET THIS TO 'TRUE' WHEN IT HOLDS FOR THE INPUT: ")
-                    .append(entry.getValue()).append("\n");
-        }
+        sb.append("DECISION NAMES ARE GIVEN AS ``name``. EACH TAKES EXACTLY ONE OF ITS VALUES.\n");
+        questions.forEach((key, question) -> {
+            sb.append("``").append(key).append("``:\n");
+            question.answers().forEach((answer, when) ->
+                    sb.append("  '").append(answer).append("' WHEN: ").append(when).append("\n"));
+        });
         return sb.toString();
     }
 
     /**
-     * Reads a chat answer: every criterion a boolean, then the flags and the assessments. Only if all are valid are the
-     * flags and assessments written and the choices shown or hidden (all or nothing, LLM-TAGPACK-DESIGN §5.4).
+     * Reads a chat answer: every question one of its answers, then the flags and the assessments. Only if all are
+     * valid are the flags and assessments written and the choices shown or hidden (all or nothing).
      * {@code receiver} and {@code categories} are the select's and not used.
      */
     @Override
     protected boolean updateSymbols(String raw, String receiver, Set<String> categories, Map<String, String> flags,
                                     Map<String, Assessment> assessments) {
-        JsonNode answer = parsedAnswer(raw, options.size() + flags.size() + assessments.size());
+        JsonNode answer = parsedAnswer(raw, questions.size() + flags.size() + assessments.size());
         if ( answer == null ) return false;
-        Map<String, Boolean> holds = new HashMap<>();
-        for ( String key : options.keySet() ) {
+        Map<String, String> answers = new HashMap<>();
+        for ( Map.Entry<String, ShowOrHide> entry : questions.entrySet() ) {
+            String key = entry.getKey();
             JsonNode value = answer.get(key);
-            if ( value == null || !value.isBoolean() ) return invalid("criterion `" + key + "` is not true/false");
-            holds.put(key, value.booleanValue());
+            if ( value == null || !value.isTextual() || !entry.getValue().answers().containsKey(value.textValue()) ) {
+                return invalid("`" + key + "` is none of " + entry.getValue().answers().keySet());
+            }
+            answers.put(key, value.textValue());
         }
         Map<String, Object> values = new LinkedHashMap<>();
         if ( !readFlagsAndAssessments(answer, flags, assessments, values) ) return false;
-        apply(holds, values);
+        apply(answers, values);
         return true;
     }
 
     /**
-     * The decision route: each criterion a yes/no question, the rule its text and the criterion when it is yes (a
-     * decision request has no instruction of its own: the select puts its rule into its main question too); then the
-     * flags and the assessments.
+     * The decision route: each {@code <olla-for-choice>}'s question a one-of question, the rule its text and its
+     * answers the options ({@link ShowOrHide#asChoiceQuestion}); then the flags and the assessments.
      */
     private void createDecisionRequest() {
         DecisionRequest.Builder builder = DecisionRequest.builder()
                 .input(getAttributeAsString("input"));
-        options.forEach((key, text) -> builder.question(key, YesNoQuestion.builder().text(rule).yesWhen(text).build()));
+        questions.forEach((key, question) -> builder.question(key, question.asChoiceQuestion(rule)));
         addFlagAndAssessmentQuestions(builder);
         decisionRequest = builder.build();
     }
 
     /**
      * Asks the decision model and, if every answer is usable, writes the flags and assessments and shows or hides the
-     * choices. A model that fails leaves everything unchanged (§5.2), logged; the call's time goes to
+     * choices. A model that fails leaves everything unchanged, logged; the call's time goes to
      * {@code time-receiver}.
      */
     private void decideAndProcessResult(TagElement element) {
         DecisionResponse response;
         long begin = System.currentTimeMillis();
+        boolean debug = isDebugOn(element);
         try {
+            if ( debug ) {
+                logger.info(decisionRequest.toString());
+            }
             response = Utilities.getDecisionModel(tagContext, modelId).decide(decisionRequest);
+            if ( debug ) {
+                logger.info(response.toString());
+            }
         } catch (RuntimeException e) {
             logger.warning("`" + element.name() + "`: the decision model failed, nothing changed: " + e);
             return;
         } finally {
             writeTime(element, System.currentTimeMillis() - begin);
         }
-        int asked = options.size() + flags.size() + assessments.size();
+        int asked = questions.size() + flags.size() + assessments.size();
         if ( response.answers().size() != asked ) {
             invalid("the model answered " + response.answers().size() + " questions of " + asked);
             return;
         }
-        Map<String, Boolean> holds = new HashMap<>();
+        Map<String, String> answers = new HashMap<>();
         Map<String, Object> values = new LinkedHashMap<>();
         for ( Map.Entry<String, DecisionAnswer> entry : response.answers().entrySet() ) {
             String name = entry.getKey();
             DecisionAnswer answer = entry.getValue();
-            if ( options.containsKey(name) && answer instanceof YesNoAnswer yesNo ) {
-                holds.put(name, yesNo.isYes(YES_THRESHOLD));
+            ShowOrHide question = questions.get(name);
+            if ( question != null && answer instanceof ChoiceAnswer choice
+                    && question.answers().containsKey(Objects.toString(choice.value(), "")) ) {
+                answers.put(name, choice.value());
             } else if ( !readFlagOrAssessmentAnswer(name, answer, values) ) {
                 // a refusal (RefusalAnswer), a key the tag didn't ask, or an answer of the wrong kind
                 invalid("`" + name + "`: " + answer);
                 return;
             }
         }
-        apply(holds, values);
+        apply(answers, values);
     }
 
-    /** Writes the flags and assessments, then shows or hides each choice by its criteria (the hide rule wins). */
-    private void apply(Map<String, Boolean> holds, Map<String, Object> values) {
+    /** Writes the flags and assessments, then shows or hides each choice by the answer to its question. */
+    private void apply(Map<String, String> answers, Map<String, Object> values) {
         // what the filter does to each choice: [opened, closed, unchanged], in the current scene and in the others
         int[] current = new int[3];
         int[] others = new int[3];
         String currentScene = tagContext.som().currentSceneId();
         for ( ForChoice forChoice : forChoices ) {
-            boolean show = forChoice.showKey() != null && holds.get(forChoice.showKey());
-            boolean hide = forChoice.hideKey() != null && holds.get(forChoice.hideKey());
+            String answer = answers.get(forChoice.questionKey());
             int[] counts = forChoice.sceneId().equals(currentScene) ? current : others;
-            counts[hide ? CLOSED : show ? OPENED : UNCHANGED]++;
+            counts[HIDE.equals(answer) ? CLOSED : SHOW.equals(answer) ? OPENED : UNCHANGED]++;
         }
         String counts = countsText(current, others);
         for ( ForChoice forChoice : forChoices ) {
@@ -269,12 +332,11 @@ public class FilterTag extends AbstractRuleBasedDecisionTag{
 
         values.forEach((symbol, value) -> tagContext.symbols().set(symbol, value));
         for ( ForChoice forChoice : forChoices ) {
-            boolean show = forChoice.showKey() != null && holds.get(forChoice.showKey());
-            boolean hide = forChoice.hideKey() != null && holds.get(forChoice.hideKey());
-            if ( !show && !hide ) continue;
+            String answer = answers.get(forChoice.questionKey());
+            if ( NEITHER.equals(answer) ) continue;
             tagContext.som().scene(forChoice.sceneId())
                     .flatMap(scene -> scene.choice(forChoice.trigger()))
-                    .ifPresent(hide ? ChoiceInterface::hide : ChoiceInterface::show);
+                    .ifPresent(HIDE.equals(answer) ? ChoiceInterface::hide : ChoiceInterface::show);
         }
     }
 
@@ -284,7 +346,7 @@ public class FilterTag extends AbstractRuleBasedDecisionTag{
 
     /**
      * What a {@code <olla-for-choice receiver>} gets: the whole filter's counts of its choices, opened (shown: the
-     * show rule held, the hide rule didn't), closed (hidden: the hide rule held) and unchanged (neither held), first in
+     * answer was {@value #SHOW}), closed (hidden: {@value #HIDE}) and unchanged ({@value #NEITHER}), first in
      * the current scene, then in the other scenes: {@code opened,closed,unchanged;;opened,closed,unchanged}, e.g.
      * {@code 1,0,3;;0,0,0}. Each {@code <olla-for-choice>} counts once, whatever the choice's state was before.
      */

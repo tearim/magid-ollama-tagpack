@@ -26,6 +26,7 @@ import dev.langchain4j.model.decision.response.ScaleAnswer;
 import dev.langchain4j.model.decision.response.YesNoAnswer;
 import dev.langchain4j.model.ollama.OllamaChatModel;
 import dev.langchain4j.model.ollama.OllamaChatRequestParameters;
+import tagpacks.magid.ollama.pack.utilities.Utilities;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -38,15 +39,51 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The common part of the pack's decision tags ({@code <olla-select>}, {@code <olla-filter>}): a model judges the
- * {@code input} by the author's rule and fills in one JSON object (LLM-TAGPACK-DESIGN §4). The base class reads and
- * checks what every decision tag has (the model, the rule, the flags, the assessments), builds the prompt, the schema
- * and the request, and asks the model. A subclass passes its own parts to each step: its checks, its children, its
- * schema properties and its prompt slots.
+ * What the pack's decision tags share ({@code <olla-select>}: {@link SelectTag}; {@code <olla-filter>}:
+ * {@link FilterTag}): a model judges an input by the author's rule, and its answers go into symbols.
+ * <pre>{@code
+ * <olla-filter input="{user.answer}" model-id="judge" time-receiver="$ms">
+ *     <olla-rule>You triage messages sent to a bank's support desk.</olla-rule>
+ *     ...the tag's own children...
+ *     <olla-flag   name="urgent" when="they are in a hurry" receiver="$urgent"/>
+ *     <olla-assess name="anger"  ask="how angry are they?" min="0" max="10" receiver="$anger"/>
+ *     <olla-assess name="topic"  ask="what is it about?" one-of="cards, loans, other" receiver="$topic"/>
+ * </olla-filter>
+ * }</pre>
+ * <p><b>Attributes of every decision tag</b></p>
+ * <ul>
+ *   <li>{@code input}: the text to judge, usually what the player typed;</li>
+ *   <li>{@code rule}: what the model is to decide, in plain words; or an {@code <olla-rule>} child with the same text.
+ *   One of the two, not both;</li>
+ *   <li>{@code model-id}: the {@code id} of an {@code <olla-config>}; without it, the default model. A model that was
+ *   never configured, one the server doesn't have, or a server that can't be reached stops the story;</li>
+ *   <li>{@code time-receiver}: a symbol that gets the call's time in milliseconds;</li>
+ *   <li>{@code debug-info="yes"}: on a dev server, logs the request, the call's time and the model's raw answer;
+ *   {@code debug-receiver} names a symbol that gets the time and the raw answer.</li>
+ * </ul>
+ * <p><b>Children of every decision tag</b></p>
+ * <ul>
+ *   <li>{@code <olla-flag name="…" when="…" receiver="…"/>}: a yes/no question beside the main one; the symbol gets
+ *   {@code true} or {@code false};</li>
+ *   <li>{@code <olla-assess name="…" ask="…" receiver="…"/>} with {@code min} and {@code max}
+ *   ({@code type="int"}, the default, or {@code "float"}): the symbol gets a number in that range; with
+ *   {@code one-of="a, b, c"} instead: one of those values.</li>
+ * </ul>
+ * <p>
+ * Names are unique within a tag. A decision tag runs once, in an action or {@code <on-entry>}, not in a description.
+ * The answers are written all or nothing: if one of them can't be used, no symbol is written.
+ * </p>
+ * <p>
+ * <b>For a subclass:</b> the base class reads and checks the model, the rule, the flags and the assessments, builds
+ * the prompt, the schema and the request, and asks the model. A subclass passes its own parts to each step: its
+ * checks, its children, its schema properties and its prompt slots. A chat model answers into a JSON schema; a model
+ * with Ollama's {@code decision} capability gets a decision request instead.
+ * </p>
  *
  * @author Mark-Marion Gondelman (Creator)
  * @author Refactoring: Claude Code (agentic refactoring: the tag's own parts passed to each step; methods instead of
  *         lambda fields)
+ * @author JavaDocs: Claude Code (Model: claude-opus-5-5)
  */
 public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
 
@@ -90,9 +127,9 @@ public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
     /** A slot in a prompt template: {@code %%NAME%%}. */
     protected static final Pattern SLOT = Pattern.compile("%%([A-Z_]+)%%");
     protected static final SecureRandom RANDOM = new SecureRandom();
-    /** The prompt file of the user turn, which only wraps the input (LLM-TAGPACK-DESIGN §8.3). */
+    /** The prompt file of the user turn, which only wraps the input. */
     protected static final String INPUT_PROMPT_KEY = "prompts/user-input.txt";
-    /** A decision is a few tokens (LLM-TAGPACK-DESIGN §8.4): Ollama's {@code num_predict}. */
+    /** A decision is a few tokens: Ollama's {@code num_predict}. */
     protected static final int MAX_ANSWER_TOKENS = 256;
     protected static final String DEFAULT_INPUT_PROMPT = """
             <<<INPUT %%NONCE%%
@@ -121,7 +158,7 @@ public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
     /** @return the system prompt used when the pack has no prompt file for this tag */
     protected abstract String builtInPrompt();
 
-    /** A model's name as a key part: {@code :} → {@code __}, {@code /} → {@code --} (LLM-TAGPACK-DESIGN §8.3). */
+    /** A model's name as a key part: {@code :} → {@code __}, {@code /} → {@code --}. */
     protected static String keyPartOf(String modelName) {
         return modelName.replace(":", "__").replace("/", "--");
     }
@@ -258,7 +295,7 @@ public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
 
     /**
      * Reads the model's answer and, if every value in it is valid, writes them to their receivers: the category to the
-     * tag's {@code receiver}, each flag and assessment to its own. All or nothing (LLM-TAGPACK-DESIGN §5.4): an
+     * tag's {@code receiver}, each flag and assessment to its own. All or nothing: an
      * invalid answer writes nothing.
      *
      * @param raw         the model's answer, a JSON object; {@code null} if there was none
@@ -507,7 +544,7 @@ public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
 
     /**
      * Finds the model and builds the request: the two messages, the schema, a cold and short decoding
-     * (LLM-TAGPACK-DESIGN §8.4). Sets {@link #ollamaChatModel}, {@link #request}. Asks nothing.
+     *. Sets {@link #ollamaChatModel}, {@link #request}. Asks nothing.
      *
      * @throws TagException if the model isn't where {@code <olla-config>} keeps it ({@link Utilities#noModelConfigured})
      */
@@ -675,7 +712,7 @@ public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
 
     /**
      * When a decision model's yes/no answer counts as yes: its probability of yes, at least this. Fixed in the pack,
-     * never an author's attribute (as the decoding settings, LLM-TAGPACK-DESIGN §8.4).
+     * never an author's attribute (as the decoding settings).
      */
     protected static final double YES_THRESHOLD = 0.5;
 
@@ -744,12 +781,14 @@ public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
         String raw = null;
         Exception failure = null;
         try {
+            if ( debug ) {
+                logger.info(request.toString());
+            }
             ChatResponse response = ollamaChatModel.chat(request);
             milliTimeEnd = System.currentTimeMillis();
             raw = response.aiMessage().text();
             updateSymbols(raw, element.attribute("receiver"), options.keySet(), flagSymbolTargets, assessmentSpecs);
         } catch (Exception e) {
-            // tomorrow: the catch blocks of <olla-reply> (retries: langchain4j's maxRetries only, see ConfigTag)
             logger.warning("`" + element.name() + "`: the model failed: " + e);
             failure = e;
         } finally {

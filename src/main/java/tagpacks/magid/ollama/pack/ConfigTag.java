@@ -4,6 +4,8 @@ import com.zarterstein.magid.api.tags.*;
 import dev.langchain4j.model.ollama.OllamaChatModel;
 import dev.langchain4j.model.ollama.OllamaDecisionModel;
 import dev.langchain4j.model.ollama.OllamaStreamingChatModel;
+import tagpacks.magid.ollama.pack.utilities.ApiKey;
+import tagpacks.magid.ollama.pack.utilities.Utilities;
 
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
@@ -83,7 +85,7 @@ import java.util.logging.Logger;
  * {@code https://ollama.com}, or an Ollama behind a gateway that checks a bearer token) needs one for every chat and
  * decision. A story is text that is served, copied, committed and shared, so it never holds the key: {@code api-key}
  * names a key, and the server looks the name up in the pack's settings when the tag runs
- * ({@link Utilities#checkAndSetApiKey}).
+ * ({@link ApiKey#checkAndSetApiKey}).
  * </p>
  * <p>
  * <b>Where the server finds the key.</b> In the pack's settings ({@code TagContext.pluginProps()}), under the key
@@ -199,7 +201,7 @@ public class ConfigTag extends MagidTag {
         Map<String, String> apiKeyMap = new HashMap<>();
         String url = getAttributeAsString("url");
         if ( element.hasAttribute("api-key")) {
-            apiKeyMap = Utilities.checkAndSetApiKey(tagContext, element, url);
+            apiKeyMap = ApiKey.checkAndSetApiKey(tagContext, element, url);
         }
         if ( !element.hasAttribute("model")) {
             throw new MissingTagAttributeException(element, "model", "the model's name, e.g. llama3");

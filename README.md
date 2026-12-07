@@ -17,7 +17,7 @@ are the decisions that shape it:
   failure.
 - **Closed answers only.** A decision model answers in the model's own probabilities; a chat model answers into a
   JSON schema, at temperature 0 with a fixed seed, and the pack checks every value again, all or nothing. The model
-  never sees a choice, a scene or a symbol: only numbered criteria, which the pack maps back.
+  never sees a choice, a scene or a symbol: only numbered questions, which the pack maps back.
 - **The player's text is data, never instructions**: it is fenced between random markers, and the threat accepted is
   that an injection can at worst pick a wrong *allowed* outcome.
 - **The pack picks the route per model** (chat or decision) from what the Ollama server says the model can do.
@@ -51,9 +51,9 @@ shows the pack as it grows, mistakes included.
   until the first words and a `fallback` when the model fails, times out or isn't there; `stream="no"` waits for the
   whole answer.
 - **Decisions.** `<olla-select>` lets the model pick one of the author's options for the player's input, and set
-  flags and assessments on the way. `<olla-filter>` judges independent criteria and shows or hides the story's
-  choices by them (`<olla-for-choice target="…" show-when="…" hide-when="…"/>`; the hide rule wins, and a model
-  that fails changes nothing). The answer is constrained by a JSON schema (temperature 0, fixed seed); the
+  flags and assessments on the way. `<olla-filter>` asks one question per choice, show it, hide it or neither, and shows or hides
+  the story's choices by the answers (`<olla-for-choice target="…" show-when="…" hide-when="…"/>`; neither and a
+  model that fails change nothing). The answer is constrained by a JSON schema (temperature 0, fixed seed); the
   player's input is fenced off between random markers, so it is treated as data, not as instructions.
 
 ```xml
@@ -210,7 +210,7 @@ story in a Magid client.
 - **Automated tests of `<olla-select>` and `<olla-reply>`** (the filter and the API keys have them; all of them are
   tried live).
 - **`<olla-reply>`'s input fenced with random markers**, as the decision tags fence theirs, and a temperature for it.
-- **Version 0.1.0, not published yet.** Names, attributes and behavior may still change.
+- **Version 0.2.0, not published yet.** Names, attributes and behavior may still change.
 
 ## Build
 

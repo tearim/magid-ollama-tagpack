@@ -4,6 +4,7 @@ import com.zarterstein.magid.api.expressions.EvaluatorInterface;
 import com.zarterstein.magid.api.som.StoryObjectModel;
 import com.zarterstein.magid.api.symbols.SymbolPinax;
 import com.zarterstein.magid.api.tags.*;
+import tagpacks.magid.ollama.pack.utilities.Utilities;
 
 import java.util.HashMap;
 import java.util.List;
@@ -93,6 +94,8 @@ public class OllamaGenTests {
         for ( String key : tagContext.stash().keys() ) {
             System.out.println("Key: " + key + " : "+tagContext.stash().get(key));
         }
+
+        System.out.println("did you get it? " + tagContext.pluginProps().get("TEST"));
 
         Utilities.determineModelCapabilities(tagContext, url, "d3:2b");
         Utilities.determineModelCapabilities(tagContext, url, "eriktonon/gemma4-uncensored:12b");

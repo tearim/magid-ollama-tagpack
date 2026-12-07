@@ -1,21 +1,26 @@
 package tagpacks.magid.ollama.pack;
 
 import com.zarterstein.magid.api.tags.*;
+import tagpacks.magid.ollama.pack.utilities.Utilities;
 
 import java.util.Map;
 import java.util.logging.Logger;
 
 /**
- * {@code <olla-reset-model-info for-url="…"/>}: asks an Ollama server again which models it has, for this session
- * ({@link Utilities#determineAvailableModels}). For a model pulled after the session first asked, or a server that was
- * down then.
+ * {@code <olla-reset-model-info for-url="…"/>}: asks an Ollama server again which models it has. Use it for a model
+ * that was pulled, or a server that came up, after the session first asked.
+ * <pre>{@code
+ * <action id="try-again">
+ *     <olla-reset-model-info for-url="http://localhost:11434"/>
+ *     <olla-config url="http://localhost:11434" model="llama3" id="clerk"/>
+ * </action>
+ * }</pre>
  * <ul>
- *   <li>{@code for-url}: the Ollama server, as in {@code <olla-config url="…">}; without it, the tag logs a warning and
- *   does nothing.</li>
+ *   <li>{@code for-url}: the server, as in {@code <olla-config url="…">}; without it, the tag logs a warning and does
+ *   nothing.</li>
  * </ul>
- * It renews only the list. A model {@code <olla-config>} already found missing keeps its status
- * {@link Constants.ModelStatus#NOT_FOUND} until an {@code <olla-config>} with its id runs again.
- * An action tag ({@code <on-entry>}, an action): it prints nothing.
+ * It renews only the server's list: run the model's {@code <olla-config>} again after it, as above, or the model keeps
+ * its old status. It runs in an action or {@code <on-entry>} and prints nothing.
  *
  * @author Mark-Marion Gondelman (Creator)
  * @author JavaDocs: Claude Code (Model: claude-opus-5-5)

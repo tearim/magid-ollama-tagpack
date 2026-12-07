@@ -6,14 +6,20 @@ import com.zarterstein.magid.api.tags.*;
 import java.util.Map;
 
 /**
- * {@code <olla-persona id="…" rule="…"/>}: defines a persona, the role a model plays when {@code <olla-reply
- * persona="…">} asks it something: "You are a butler. You speak politely, …".
+ * {@code <olla-persona id="…" rule="…"/>}: defines a persona, the role a model plays when
+ * {@code <olla-reply persona="…">} asks it something.
+ * <pre>{@code
+ * <on-entry>
+ *     <olla-persona id="butler" rule="You are a butler. You answer politely, in two sentences."/>
+ * </on-entry>
+ * ...
+ * <olla-reply request="{question}" persona="butler"/>
+ * }</pre>
  * <p>
- * The persona is a reference, {@code ^ai-persona/<id>} (DECISIONS.md D20), so the story can also print it
- * ({@code {^ai-persona/butler}}). Like every reference it isn't saved: after a restore, it exists again once the tag
- * runs again (e.g. in the scene's {@code <on-entry>}).
+ * The story can print a persona's rule as {@code {^ai-persona/butler}}. A persona isn't saved with the story: define
+ * it where it runs again after a restore, e.g. in the scene's {@code <on-entry>}.
  * </p>
- * An action tag ({@code <on-entry>}, an action): in a description it is skipped, as it prints nothing.
+ * It runs in an action or {@code <on-entry>} and prints nothing.
  *
  * @author Mark-Marion Gondelman (Creator)
  * @author JavaDocs: Claude Code (Model: claude-opus-5-5)

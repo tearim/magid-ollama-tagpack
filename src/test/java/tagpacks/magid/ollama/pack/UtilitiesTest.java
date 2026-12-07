@@ -13,6 +13,7 @@ import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.ollama.OllamaChatModel;
 import dev.langchain4j.model.ollama.OllamaStreamingChatModel;
 import org.junit.jupiter.api.Test;
+import tagpacks.magid.ollama.pack.utilities.Utilities;
 
 import java.lang.reflect.Proxy;
 import java.time.Duration;

@@ -1,6 +1,8 @@
 package tagpacks.magid.ollama.pack;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.langchain4j.model.decision.request.ChoiceQuestion;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.zarterstein.magid.api.access.AccessLevel;
@@ -22,6 +24,7 @@ import com.zarterstein.magid.api.tags.TagNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tagpacks.magid.ollama.pack.utilities.Utilities;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -42,8 +45,9 @@ import java.util.function.Supplier;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * {@link FilterTag} on the chat route: what the model's judgement of each criterion does to the choices
- * (LLM-TAGPACK-DESIGN §5.2), and the author's mistakes it refuses before asking. The Ollama server is a local fake
+ * {@link FilterTag} on the chat route: what the model's answer to each choice's question (show, hide or neither) does
+ * to the choices (LLM-TAGPACK-DESIGN §5.2), the author's mistakes it refuses before asking, and the one-of question a
+ * decision model gets. The Ollama server is a local fake
  * ({@link HttpServer}) with one chat model; it answers every chat with {@link #answer} and records the requests' bodies.
  * The story has two scenes, {@code hall} (the current one) and {@code cellar}, with fake choices that record whether
  * they are hidden.
@@ -235,12 +239,15 @@ class FilterTagTest {
         tag.process(filter, "action");
     }
 
-    // ─── what a judgement does to a choice ───────────────────────────────────
+    /** An {@code <olla-for-choice>} of {@code wire} with both rules. */
+    private static final Map<String, String> BOTH = Map.of("target", "wire", "show-when", "they want to send money", "hide-when", "the payee may be sanctioned");
+
+    // ─── what an answer does to a choice ─────────────────────────────────────
 
     @Test
-    void aShowCriterionThatHoldsShowsTheChoice() {
+    void theAnswerShowShowsTheChoice() {
         FakeChoice wire = choice("hall", "wire", true);
-        answer = "{\"c1\":true}";
+        answer = "{\"c1\":\"show\"}";
 
         filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money")));
 
@@ -248,9 +255,9 @@ class FilterTagTest {
     }
 
     @Test
-    void aHideCriterionThatHoldsHidesTheChoice() {
+    void theAnswerHideHidesTheChoice() {
         FakeChoice wire = choice("hall", "wire", false);
-        answer = "{\"c1\":true}";
+        answer = "{\"c1\":\"hide\"}";
 
         filter(forChoice(Map.of("target", "wire", "hide-when", "the payee may be sanctioned")));
 
@@ -258,39 +265,69 @@ class FilterTagTest {
     }
 
     @Test
-    void whenBothHoldTheHideRuleWins() {
+    void aChoiceWithBothRulesIsOneQuestionAndHideHidesIt() {
         FakeChoice wire = choice("hall", "wire", false);
-        answer = "{\"c1\":true,\"c2\":true}";
+        answer = "{\"c1\":\"hide\"}";
 
-        filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money", "hide-when", "the payee may be sanctioned")));
+        filter(forChoice(BOTH));
 
         assertTrue(wire.isHidden());
     }
 
     @Test
-    void whenNeitherHoldsAHiddenChoiceStaysHidden() {
+    void aChoiceWithBothRulesIsOneQuestionAndShowShowsIt() {
         FakeChoice wire = choice("hall", "wire", true);
-        answer = "{\"c1\":false,\"c2\":false}";
+        answer = "{\"c1\":\"show\"}";
 
-        filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money", "hide-when", "the payee may be sanctioned")));
-
-        assertTrue(wire.isHidden());
-    }
-
-    @Test
-    void whenNeitherHoldsAShownChoiceStaysShown() {
-        FakeChoice wire = choice("hall", "wire", false);
-        answer = "{\"c1\":false,\"c2\":false}";
-
-        filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money", "hide-when", "the payee may be sanctioned")));
+        filter(forChoice(BOTH));
 
         assertFalse(wire.isHidden());
     }
 
     @Test
+    void theAnswerNeitherLeavesAHiddenChoiceHidden() {
+        FakeChoice wire = choice("hall", "wire", true);
+        answer = "{\"c1\":\"neither\"}";
+
+        filter(forChoice(BOTH));
+
+        assertTrue(wire.isHidden());
+    }
+
+    @Test
+    void theAnswerNeitherLeavesAShownChoiceShown() {
+        FakeChoice wire = choice("hall", "wire", false);
+        answer = "{\"c1\":\"neither\"}";
+
+        filter(forChoice(BOTH));
+
+        assertFalse(wire.isHidden());
+    }
+
+    @Test
+    void anAnswerTheChoiceDoesNotOfferChangesNothing() {
+        FakeChoice wire = choice("hall", "wire", true);
+        answer = "{\"c1\":\"hide\"}";                                    // no hide-when: "hide" is not offered
+
+        filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money")));
+
+        assertTrue(wire.isHidden());
+    }
+
+    @Test
+    void aTrueOrFalseAnswerChangesNothing() {
+        FakeChoice wire = choice("hall", "wire", true);
+        answer = "{\"c1\":true}";
+
+        filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money")));
+
+        assertTrue(wire.isHidden());
+    }
+
+    @Test
     void aChoiceOfAnotherSceneIsNamedKeyAtScene() {
         FakeChoice vault = choice("cellar", "vault", true);
-        answer = "{\"c1\":true}";
+        answer = "{\"c1\":\"show\"}";
 
         filter(forChoice(Map.of("target", "vault@cellar", "show-when", "they want to send money")));
 
@@ -298,10 +335,10 @@ class FilterTagTest {
     }
 
     @Test
-    void theSameCriterionIsJudgedOnceForEveryChoiceThatUsesIt() {
+    void theSameQuestionIsAskedOnceForEveryChoiceThatUsesIt() {
         FakeChoice wire = choice("hall", "wire", true);
         FakeChoice cheque = choice("hall", "cheque", true);
-        answer = "{\"c1\":true}";                                         // one key: the text is judged once
+        answer = "{\"c1\":\"show\"}";                                    // one key: the question is asked once
 
         filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money")),
                 forChoice(Map.of("target", "cheque", "show-when", "they want to send money")));
@@ -312,7 +349,7 @@ class FilterTagTest {
     @Test
     void aFlagIsWrittenWithTheChoices() {
         FakeChoice wire = choice("hall", "wire", true);
-        answer = "{\"c1\":true,\"urgent\":true}";
+        answer = "{\"c1\":\"show\",\"urgent\":true}";
 
         filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money")),
                 flag("urgent", "they are in a hurry", "triage.urgent"));
@@ -328,7 +365,7 @@ class FilterTagTest {
         choice("hall", "login", true);
         choice("hall", "cheque", false);
         choice("cellar", "vault", false);
-        answer = "{\"c1\":true,\"c2\":false,\"c3\":false}";
+        answer = "{\"c1\":\"show\",\"c2\":\"neither\",\"c3\":\"neither\",\"c4\":\"hide\"}";
 
         filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money", "receiver", "$doors")),
                 forChoice(Map.of("target", "login", "show-when", "they can't sign in")),
@@ -340,9 +377,9 @@ class FilterTagTest {
     }
 
     @Test
-    void whenBothRulesHoldTheChoiceCountsAsClosed() {
+    void aChoiceWithBothRulesAnsweredHideCountsAsClosed() {
         choice("hall", "wire", false);
-        answer = "{\"c1\":true,\"c2\":true}";
+        answer = "{\"c1\":\"hide\"}";
 
         filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money",
                 "hide-when", "the payee may be sanctioned", "receiver", "$doors")));
@@ -354,7 +391,7 @@ class FilterTagTest {
     void everyReceiverOfAFilterGetsTheSameCounts() {
         choice("hall", "wire", true);
         choice("hall", "login", true);
-        answer = "{\"c1\":true,\"c2\":false}";
+        answer = "{\"c1\":\"show\",\"c2\":\"neither\"}";
 
         filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money", "receiver", "$a")),
                 forChoice(Map.of("target", "login", "show-when", "they can't sign in", "receiver", "$b")));
@@ -389,7 +426,7 @@ class FilterTagTest {
     @Test
     void anAnswerWithAnInvalidValueChangesNothing() {
         FakeChoice wire = choice("hall", "wire", true);
-        answer = "{\"c1\":true,\"urgent\":\"maybe\"}";
+        answer = "{\"c1\":\"show\",\"urgent\":\"maybe\"}";
 
         filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money")),
                 flag("urgent", "they are in a hurry", "triage.urgent"));
@@ -402,7 +439,7 @@ class FilterTagTest {
     @Test
     void theModelNeverSeesAChoicesKeyOrScene() {
         choice("cellar", "secret-vault", true);
-        answer = "{\"c1\":true}";
+        answer = "{\"c1\":\"show\"}";
 
         filter(forChoice(Map.of("target", "secret-vault@cellar", "show-when", "they want to send money")));
 
@@ -412,13 +449,49 @@ class FilterTagTest {
     }
 
     @Test
-    void theModelSeesTheCriterion() {
+    void theModelSeesTheRulesTexts() {
         choice("hall", "wire", true);
-        answer = "{\"c1\":true}";
+        answer = "{\"c1\":\"neither\"}";
+
+        filter(forChoice(BOTH));
+
+        assertAll(() -> assertTrue(chatBodies.getFirst().contains("they want to send money"), chatBodies.getFirst()),
+                () -> assertTrue(chatBodies.getFirst().contains("the payee may be sanctioned"), chatBodies.getFirst()));
+    }
+
+    @Test
+    void theAnswersSchemaOffersOnlyTheAnswersOfTheChoicesRules() throws IOException {
+        choice("hall", "wire", true);
+        answer = "{\"c1\":\"neither\"}";
 
         filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money")));
 
-        assertTrue(chatBodies.getFirst().contains("they want to send money"), chatBodies.getFirst());
+        JsonNode offered = JSON.readTree(chatBodies.getFirst()).at("/format/properties/c1/enum");
+        assertEquals(List.of("show", "neither"), JSON.convertValue(offered, List.class), chatBodies.getFirst());
+    }
+
+    // ─── the decision route's question ──────────────────────────────────────
+
+    @Test
+    void aDecisionModelGetsOneOneOfQuestionWithTheRuleAsItsText() {
+        ChoiceQuestion question = new FilterTag.ShowOrHide("they want to send money", "the payee may be sanctioned")
+                .asChoiceQuestion("triage a bank's support request");
+
+        Map<String, String> options = new LinkedHashMap<>();
+        options.put("show", "they want to send money");
+        options.put("hide", "the payee may be sanctioned");
+        options.put("neither", FilterTag.NEITHER_WHEN);
+        assertAll(() -> assertEquals("triage a bank's support request", question.text()),
+                () -> assertEquals(options, question.options()),
+                () -> assertEquals(List.copyOf(options.keySet()), List.copyOf(question.options().keySet()), "the options' order"));
+    }
+
+    @Test
+    void aDecisionModelIsNotOfferedHideWithoutAHideRule() {
+        ChoiceQuestion question = new FilterTag.ShowOrHide("they want to send money", null)
+                .asChoiceQuestion("triage a bank's support request");
+
+        assertEquals(List.of("show", "neither"), List.copyOf(question.options().keySet()));
     }
 
     // ─── the author's mistakes, refused before the model is asked ───────────
@@ -455,7 +528,7 @@ class FilterTagTest {
     }
 
     @Test
-    void aFlagNamedLikeACriterionIsRefused() {
+    void aFlagNamedLikeAQuestionsKeyIsRefused() {
         choice("hall", "wire", true);
 
         assertThrows(TagException.class, () -> filter(forChoice(Map.of("target", "wire", "show-when", "they want to send money")),

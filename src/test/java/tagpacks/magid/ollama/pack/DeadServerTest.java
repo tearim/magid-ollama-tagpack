@@ -15,6 +15,7 @@ import com.zarterstein.magid.api.tags.TagException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tagpacks.magid.ollama.pack.utilities.Utilities;
 
 import java.io.IOException;
 import java.io.OutputStream;

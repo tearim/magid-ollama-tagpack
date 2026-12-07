@@ -8,17 +8,48 @@ import dev.langchain4j.model.decision.request.DecisionRequest;
 import dev.langchain4j.model.decision.response.ChoiceAnswer;
 import dev.langchain4j.model.decision.response.DecisionAnswer;
 import dev.langchain4j.model.decision.response.DecisionResponse;
+import tagpacks.magid.ollama.pack.utilities.Utilities;
 
 import java.util.*;
 
 /**
- * {@code <olla-select>}: the model puts the input into one of the {@code <olla-option>}s, and the option's value goes
- * into {@code receiver} (LLM-TAGPACK-DESIGN §5.1). What it shares with the other decision tags is in
- * {@link AbstractRuleBasedDecisionTag}; this class adds the options, the {@code category} key and its prompt slots.
+ * {@code <olla-select>}: a model reads the player's input and picks one of the author's options; the option's value
+ * goes into a symbol, and the story acts on it.
+ * <pre>{@code
+ * <olla-select input="{user.answer}" receiver="$verdict" model-id="judge">
+ *     <olla-rule>Decide whether the answer is by a worthy person.</olla-rule>
+ *     <olla-option value="worthy"   when="they think of others' happiness"/>
+ *     <olla-option value="unworthy" when="they want things only for themselves"/>
+ *     <olla-option value="unsure"   when="you can't tell, or they dodge the question" default="yes"/>
+ *     <olla-flag   name="likes-food" when="the answer is about food or drink" receiver="$food"/>
+ *     <olla-assess name="mood" one-of="calm, greedy, angry" ask="which mood speaks in this answer?" receiver="$mood"/>
+ * </olla-select>
+ * <if really="$({$verdict} == 'worthy')">
+ *     <jump scene="throne-room"/>
+ * </if>
+ * }</pre>
+ * <ul>
+ *   <li>{@code receiver} (required): the symbol that gets the chosen option's {@code value};</li>
+ *   <li>the other attributes ({@code input}, {@code rule}, {@code model-id}, …) and the children {@code <olla-rule>},
+ *   {@code <olla-flag>} and {@code <olla-assess>} are those of every decision tag:
+ *   {@link AbstractRuleBasedDecisionTag}.</li>
+ * </ul>
+ * <p><b>{@code <olla-option>}</b>, at least one (two for a decision model):</p>
+ * <ul>
+ *   <li>{@code value}: what goes into {@code receiver} when the model picks this option; each value once;</li>
+ *   <li>{@code when}: when the option fits, in plain words;</li>
+ *   <li>{@code default="yes"}: the option the model is told to pick when it is unsure; at most one.</li>
+ * </ul>
+ * <p>
+ * It runs in an action or {@code <on-entry>} and prints nothing. If the answer can't be used, no symbol is written
+ * (neither the receiver nor a flag or an assessment), so give {@code receiver} a value before the tag if the story
+ * reads it afterwards. A decision model that fails stops the story.
+ * </p>
  *
  * @author Mark-Marion Gondelman (Creator)
  * @author Refactoring: Claude Code (agentic refactoring: its parts passed to the base class's steps; methods instead
  *         of lambda fields)
+ * @author JavaDocs: Claude Code (Model: claude-opus-5-5)
  */
 @MagidXmlTag(target = "select", types = {SemanticType.DYNAMIC_GENERATOR})
 public class SelectTag extends AbstractRuleBasedDecisionTag {
@@ -91,7 +122,7 @@ public class SelectTag extends AbstractRuleBasedDecisionTag {
 
     /**
      * Asks the decision model (the request of {@link #createDecisionRequest}) and writes its answers to the receivers
-     * if every one is usable (all or nothing, LLM-TAGPACK-DESIGN §5.4); the call's time goes to {@code time-receiver}.
+     * if every one is usable (all or nothing); the call's time goes to {@code time-receiver}.
      *
      * @throws TagException if the model fails or is missing, with the cause
      */

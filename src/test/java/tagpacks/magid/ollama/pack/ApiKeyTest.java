@@ -15,6 +15,8 @@ import dev.langchain4j.model.ollama.OllamaChatModel;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tagpacks.magid.ollama.pack.utilities.ApiKey;
+import tagpacks.magid.ollama.pack.utilities.Utilities;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -33,7 +35,7 @@ import java.util.function.Supplier;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The {@code api-key} of {@code <olla-config>} ({@link ConfigTag}), read by {@link Utilities#checkAndSetApiKey}: the
+ * The {@code api-key} of {@code <olla-config>} ({@link ConfigTag}), read by {@link ApiKey#checkAndSetApiKey}: the
  * attribute names a key in the pack's settings (the environment variable
  * {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_<NAME>}, a {@code -D} property or the pack's settings file), and the key goes
  * to the Ollama server as {@code Authorization: Bearer <key>}. A name that isn't set is taken for a key pasted into the
@@ -290,7 +292,7 @@ class ApiKeyTest {
     /** The headers for {@code <olla-config url api-key="KEY">}, with the setting {@code KEY} = {@code value}. */
     private Map<String, String> headers(String value, String configUrl) {
         settings.put("KEY", value);
-        return Utilities.checkAndSetApiKey(context(false), element(Map.of("api-key", "KEY")), configUrl);
+        return ApiKey.checkAndSetApiKey(context(false), element(Map.of("api-key", "KEY")), configUrl);
     }
 
     private TagException refusal(String value, String configUrl) {
@@ -480,7 +482,7 @@ class ApiKeyTest {
 
     @Test
     void anApiKeysTextDoesNotShowTheKey() {
-        assertFalse(new Utilities.ApiKey("alice-page.com", "VerySecret123").toString().contains("VerySecret123"));
+        assertFalse(new ApiKey.ApiKeyRecord("alice-page.com", "VerySecret123").toString().contains("VerySecret123"));
     }
 
     // ─── nothing leaves the server ──────────────────────────────────────────
