@@ -36,7 +36,9 @@ shows the pack as it grows, mistakes included.
   replies, and the FictionalBank lobby below, played message by message on a running server.
 - **Automated, with `mvn test`.** For the pack's own logic (what it sends, how it reads and checks answers, what it
   refuses), the tests replace Ollama with a small fake HTTP server, so they run anywhere and give the same result
-  every time. They test the pack, not the models: how well a model judges is what the live runs show.
+  every time. They test the pack, not the models: how well a model judges is what the live runs show. Every tag
+  that asks a model has them: `<olla-select>` (with a chat model and with a decision model), `<olla-filter>` and
+  `<olla-reply>` (streamed replies included); so do the API keys and a server that stops answering.
 
 ## What works
 
@@ -49,7 +51,8 @@ shows the pack as it grows, mistakes included.
   (`qwen3.5:0.8b`, `qwen3.5:4b`, `mimo-v2.6`) and a decision model (`d3:2b`).
 - **Streamed replies.** `<olla-reply>` streams the answer to the player as it is written, with a `warm-up` text
   until the first words and a `fallback` when the model fails, times out or isn't there; `stream="no"` waits for the
-  whole answer.
+  whole answer. A `temperature` on `<olla-config>` sets how freely the model words its replies, and one on
+  `<olla-reply>` replaces it for that reply; without either, the model keeps its own.
 - **Decisions.** `<olla-select>` lets the model pick one of the author's options for the player's input, and set
   flags and assessments on the way. `<olla-filter>` asks one question per choice, show it, hide it or neither, and shows or hides
   the story's choices by the answers (`<olla-for-choice target="…" show-when="…" hide-when="…"/>`; neither and a
@@ -206,10 +209,7 @@ story in a Magid client.
 
 - **On the decision route, the default below a confidence threshold.** (An unusable answer is not asked again: the
   only retry is `max-retries`, for failed requests.)
-- **Generated answer keys**: flags and assessments without a `name`.
-- **Automated tests of `<olla-select>` and `<olla-reply>`** (the filter and the API keys have them; all of them are
-  tried live).
-- **`<olla-reply>`'s input fenced with random markers**, as the decision tags fence theirs, and a temperature for it.
+- **`<olla-reply>`'s input fenced with random markers**, as the decision tags fence theirs.
 - **Version 0.2.0, not published yet.** Names, attributes and behavior may still change.
 
 ## Build
