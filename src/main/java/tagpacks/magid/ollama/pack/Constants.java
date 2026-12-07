@@ -40,6 +40,11 @@ public class Constants {
         GENERIC_ERROR
     }
 
+    public static final double DEFAULT_CHAT_TEMPERATURE = 0.8;
+
+    /** {@code temperature}: of {@code <olla-config>} (the model's) and of {@code <olla-reply>} (one reply's). */
+    public static final String TEMPERATURE_ATTR = "temperature";
+
     /** The stash key of the default model; a named one adds {@code /<id>}. Starts with the pack's id. */
     public static final String MODEL_PREFIX = "magid-ollama-pack/model";
     /** Between a model's key and the name of one of its settings: {@code magid-ollama-pack/model/gpt:guideline}. */

@@ -4,7 +4,6 @@ import com.zarterstein.magid.api.tags.*;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.ollama.*;
 import dev.langchain4j.model.output.Response;
-import tagpacks.magid.ollama.pack.ConfigTag;
 import tagpacks.magid.ollama.pack.Constants;
 import tagpacks.magid.ollama.pack.ServerWideConfig;
 
@@ -22,9 +21,9 @@ import java.util.logging.Logger;
  *   decision variants;</li>
  *   <li>store and read a model's settings, such as its status: {@link #putModelAttribute},
  *   {@link #getModelAttribute}, {@link #requireModelStatus};</li>
- *   <li>ask an Ollama server what it has: {@link #isModelInstalled}, {@link #determineModelCapabilities};</li>
+ *   <li>ask an Ollama server what it has: {@link #isModelInstalled}, {@link #getModelCard};</li>
  *   <li>read the pack's defaults and an author's values: {@link #defaultTimeout}, {@link #defaultMaxRetries},
- *   {@link #parseDuration}.</li>
+ *   {@link #parseDuration}, {@link #parseTemperature}.</li>
  * </ul>
  * <p>
  * <b>Important:</b> this is how {@code <olla-config>} stores a model and how every other tag finds it again. A model
@@ -379,35 +378,28 @@ public final class Utilities {
     }
 
     /**
-     * Asks an Ollama server what a model can do: its capabilities, e.g. {@code completion}, {@code tools},
-     * {@code decision}. {@code <olla-config>} decides by them which models to build. Asks on every call; nothing is
-     * kept.
+     * Asks an Ollama server for a model's card: what the model can do (its capabilities, e.g. {@code completion},
+     * {@code tools}, {@code decision}) and how it is set up. {@code <olla-config>} decides by the capabilities which
+     * models to build. Asks on every call; nothing is kept.
      *
      * @param ctx     the tag's context
      * @param url     the Ollama server
      * @param modelId the model's name on the server ({@code <olla-config model="…">}), not the story's id of the
      *                configuration
-     * @return the capabilities as the server lists them; empty if the server doesn't have the model
+     * @return the card as the server gives it; {@code null} if the server doesn't have the model
      *         ({@link #isModelInstalled}) or didn't answer (the reason goes to the log)
      */
-    public static List<String> determineModelCapabilities(TagContext ctx, String url, String modelId) {
+    public static OllamaModelCard getModelCard(TagContext ctx, String url, String modelId) {
         if ( !isModelInstalled(ctx, url, modelId) ) {
-            return List.of();
+            return null;
         }
         try {
-            Response<OllamaModelCard> card = OllamaModels.builder().baseUrl(url).build().modelCard(modelId);
-            if ( card.content() != null ) {
-                return card.content().getCapabilities();
-            }
-
+            return OllamaModels.builder().baseUrl(url).build().modelCard(modelId).content();
         } catch ( Exception e ) {
             // without this line, a server that stopped answering looks like a model that can do nothing
             logger.warning("Ollama at `" + url + "` didn't say what model `" + modelId + "` can do: " + e.getMessage() + "\n");
+            return null;
         }
-
-
-        return List.of();
-
     }
 
     /**
@@ -554,6 +546,25 @@ public final class Utilities {
         if (t.endsWith("s"))  return Duration.ofMillis(Math.round(Double.parseDouble(t.substring(0, t.length() - 1).strip()) * 1000));
         if (t.endsWith("m"))  return Duration.ofSeconds(Math.round(Double.parseDouble(t.substring(0, t.length() - 1).strip()) * 60));
         return Duration.ofMillis(Long.parseLong(t));
+    }
+
+    // ─── temperature ────────────────────────────────────────────────────────
+
+    /**
+     * Reads a temperature as authors write it ({@code <olla-config temperature="…">},
+     * {@code <olla-reply temperature="…">}): a number from 0 up, e.g. {@code 0}, {@code 0.4}, {@code 1}.
+     *
+     * @param text the attribute's value; empty if the attribute is missing
+     * @return the temperature; {@code null} if the text is empty or not such a number ({@code warm}, {@code -1},
+     *         {@code NaN}): the caller then sets none, and tells the two apart by the text
+     */
+    public static Double parseTemperature(String text) {
+        try {
+            double temperature = Double.parseDouble(text.strip());
+            return Double.isFinite(temperature) && temperature >= 0 ? temperature : null;
+        } catch (NumberFormatException _) {
+            return null;
+        }
     }
 
 }

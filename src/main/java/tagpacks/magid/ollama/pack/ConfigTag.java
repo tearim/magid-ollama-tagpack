@@ -1,9 +1,7 @@
 package tagpacks.magid.ollama.pack;
 
 import com.zarterstein.magid.api.tags.*;
-import dev.langchain4j.model.ollama.OllamaChatModel;
-import dev.langchain4j.model.ollama.OllamaDecisionModel;
-import dev.langchain4j.model.ollama.OllamaStreamingChatModel;
+import dev.langchain4j.model.ollama.*;
 import tagpacks.magid.ollama.pack.utilities.ApiKey;
 import tagpacks.magid.ollama.pack.utilities.Utilities;
 
@@ -13,10 +11,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * {@code <olla-config url="…" model="…" [id="…"] [guideline="…"] [stash-in="story|caller"] [timeout="…"]
- * [max-retries="…"] [api-key="…"] [required="yes|no"] [receiver="…"]/>}: configures an Ollama model (a chat model and its streaming twin, a decision
+ * [max-retries="…"] [temperature="…"] [api-key="…"] [required="yes|no"] [receiver="…"]/>}: configures an Ollama model (a chat model and its streaming twin, a decision
  * model, or both, as the server says the model can) and keeps it where the other tags find it ({@link Utilities}).
  * <ul>
  *   <li>{@code url}: the Ollama server, e.g. {@code http://localhost:11434} (required);</li>
@@ -49,6 +49,11 @@ import java.util.logging.Logger;
  *   (invalid JSON, outside the schema; the pack checks it after langchain4j returns): the tag treats it as any other
  *   miss. Each attempt has the whole {@code timeout}, so a model that doesn't answer keeps the story waiting up to
  *   {@code (max-retries + 1) × timeout}, plus the waits.</li>
+ *   <li>{@code temperature}: how freely the model words its replies, a number from 0 up: 0 gives the most likely
+ *   answer every time, higher values more varied ones (Ollama's own default is 0.8). Without it, the model keeps its own
+ *   temperature: its Modelfile's, else Ollama's. A value that isn't such a number is logged, and the model gets the
+ *   temperature it was shipped with ({@link #getTemperature}). It is for
+ *   {@code <olla-reply>}, which may set its own for one reply; the decision tags always ask at temperature 0;</li>
  *   <li>{@code api-key}: the <b>name</b> of the key a hosted Ollama needs, never the key itself; see "API keys"
  *   below;</li>
  *   <li>{@code required}: on (Magid's yes/no rule: {@code yes}, {@code true}, …) for a story that can't run without
@@ -233,11 +238,21 @@ public class ConfigTag extends MagidTag {
                 logger.warning("Using default duration: `" + timeout + "` is not a correct way to set up timeout duration");
             }
         }
+        // null: the model answers at its own temperature (its Modelfile's, else Ollama's)
+        String temperatureStr = getAttributeAsString(Constants.TEMPERATURE_ATTR);
+        Double temperature = Utilities.parseTemperature(temperatureStr);
+        boolean faultyTemperatureAttribute = temperature == null && !temperatureStr.isBlank();
         String model = getAttributeAsString("model");
         boolean decisionOnly = true;
         // a server taken for dead isn't asked: its models are NOT_FOUND at once (isModelInstalled asks for the list)
         if ( Utilities.determineOllamaUrl(tagContext, url) && Utilities.isModelInstalled(tagContext, url, model) ) {
-            List<String> capabilities = Utilities.determineModelCapabilities(tagContext, url, model);
+            OllamaModelCard card = Utilities.getModelCard(tagContext, url, model);
+            List<String> capabilities = card == null ? null : card.getCapabilities();
+            if ( faultyTemperatureAttribute && card != null ) {
+                double defaultModelTemp = getTemperature(card);
+                logger.warning("Temperature must be a floating point number, '"+temperatureStr+"' was given // using default temperature: " + defaultModelTemp +".\n" );
+                temperature = defaultModelTemp;
+            }
             if ( capabilities == null || capabilities.isEmpty() ) {
                 Utilities.putModelAttribute(tagContext, modelMagidId, Constants.STATUS_ATTR, Constants.ModelStatus.GENERIC_ERROR.toString());
             } else {
@@ -250,6 +265,7 @@ public class ConfigTag extends MagidTag {
                             .baseUrl(url)
                             .timeout(timeoutDuration)
                             .maxRetries(maxRetries)
+                            .temperature(temperature)
                             .build());
                     Utilities.putModelAttribute(tagContext, modelMagidId, Constants.STATUS_ATTR, Constants.ModelStatus.OK.toString());
                     Utilities.putModelName(tagContext, modelMagidId, model);
@@ -258,6 +274,7 @@ public class ConfigTag extends MagidTag {
                             .modelName(model)
                             .baseUrl(url)
                             .timeout(timeoutDuration)
+                            .temperature(temperature)
                             .build());
                     Utilities.putModelAttribute(tagContext, modelMagidId, Constants.STATUS_ATTR, Constants.ModelStatus.OK_STREAMING.toString());
                     decisionOnly = false;
@@ -304,6 +321,28 @@ public class ConfigTag extends MagidTag {
 
 
         return TagProcessorResult.emptyMapWithTextField();
+    }
+
+
+    private static final Pattern TEMP_PATTERN =
+            Pattern.compile("(?m)^\\s*temperature\\s+([0-9]*\\.?[0-9]+)\\s*$");
+
+    public static double getTemperature(OllamaModelCard card) {
+        String parameters = card.getParameters();
+        if (parameters == null || parameters.isBlank()) {
+            return Constants.DEFAULT_CHAT_TEMPERATURE;
+        }
+
+        Matcher matcher = TEMP_PATTERN.matcher(parameters);
+        try {
+            if (matcher.find()) {
+                return Double.parseDouble(matcher.group(1));
+            }
+        } catch (NumberFormatException _) {
+            //
+        }
+
+        return Constants.DEFAULT_CHAT_TEMPERATURE;
     }
 
     @Override

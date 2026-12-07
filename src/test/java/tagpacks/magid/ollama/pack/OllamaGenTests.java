@@ -97,8 +97,8 @@ public class OllamaGenTests {
 
         System.out.println("did you get it? " + tagContext.pluginProps().get("TEST"));
 
-        Utilities.determineModelCapabilities(tagContext, url, "d3:2b");
-        Utilities.determineModelCapabilities(tagContext, url, "eriktonon/gemma4-uncensored:12b");
-        Utilities.determineModelCapabilities(tagContext, url, "qwen3.5:27b");
+        Utilities.getModelCard(tagContext, url, "d3:2b");
+        Utilities.getModelCard(tagContext, url, "eriktonon/gemma4-uncensored:12b");
+        Utilities.getModelCard(tagContext, url, "qwen3.5:27b");
     }
 }

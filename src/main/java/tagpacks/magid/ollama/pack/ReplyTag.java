@@ -10,6 +10,8 @@ import dev.langchain4j.exception.LangChain4jException;
 import dev.langchain4j.exception.ModelNotFoundException;
 import dev.langchain4j.exception.TimeoutException;
 import dev.langchain4j.model.chat.StreamingChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.request.ChatRequestParameters;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.ollama.OllamaChatModel;
 import dev.langchain4j.model.output.FinishReason;
@@ -27,7 +29,7 @@ import java.util.logging.Logger;
  * ...
  * <description>
  *     The butler bows. <olla-reply request="{question}" persona="butler" model-id="clerk" warm-up="The butler thinks…"
- *     fallback="The butler says nothing."/>
+ *     temperature="0.4" fallback="The butler says nothing."/>
  * </description>
  * }</pre>
  * <ul>
@@ -39,6 +41,8 @@ import java.util.logging.Logger;
  *   <li>{@code warm-up}: what a streamed reply shows until the model's first words;</li>
  *   <li>{@code fallback}: what the reply shows if the model can't answer (it is missing or unreachable, it times out,
  *   its answer is empty or cut off); without it, nothing. The error goes to the log;</li>
+ *   <li>{@code temperature}: how freely this reply is worded, a number from 0 up (0: the most likely answer every
+ *   time); without it, or with a value that isn't such a number (logged), the model's ({@code <olla-config>});</li>
  *   <li>{@code stream="no"}: wait for the whole answer even when the client takes streamed texts.</li>
  * </ul>
  * <p>
@@ -87,6 +91,12 @@ public class ReplyTag extends MagidTag {
         }
         String request = getAttributeAsString("request");
         String modelId = getAttributeAsString("model-id");
+        // null: the temperature <olla-config> gave the model
+        Double temperature = Utilities.parseTemperature(getAttributeAsString(Constants.TEMPERATURE_ATTR));
+        if ( temperature == null && !getAttributeAsString(Constants.TEMPERATURE_ATTR).isBlank() ) {
+            logger.warning("`" + element.name() + "`: temperature `" + getAttributeAsString(Constants.TEMPERATURE_ATTR)
+                    + "` is not a number from 0 up, so the reply is asked at the model's temperature");
+        }
         Constants.ModelStatus status = Utilities.requireModelStatus(tagContext, element, modelId);
         boolean allowStreaming = false;
         switch (status) {
@@ -95,7 +105,7 @@ public class ReplyTag extends MagidTag {
             case NOT_FOUND, GENERIC_ERROR:  {
                 return getAttributeAsString(Constants.FALLBACK_ATTR);
             }
-            case OK_STREAMING:
+            case OK_STREAMING: case OK_STREAMING_AND_DECISION:
                 allowStreaming = true;
         }
         OllamaChatModel ollamaChatModel = Utilities.getModel(tagContext, modelId);
@@ -117,6 +127,11 @@ public class ReplyTag extends MagidTag {
             messages.add(new SystemMessage(system));
         }
         messages.add(new UserMessage(request));
+        // the model's own settings (<olla-config>) stay; only a temperature given here replaces the model's
+        ChatRequest chatRequest = ChatRequest.builder()
+                .messages(messages)
+                .parameters(ChatRequestParameters.builder().temperature(temperature).build())
+                .build();
         TagStream stream = null;
         try {
             // Everything the stream's handler needs is read above: it runs on langchain4j's thread, apart from the story.
@@ -128,12 +143,12 @@ public class ReplyTag extends MagidTag {
                     if (stream.isOpen()) {
                         String warmUp = getAttributeAsString(Constants.WARM_UP_ATTR);
                         stream.warmUp(warmUp);   // shown until the model's first token
-                        streamingModel.chat(messages, new ReplyStreamHandler(stream, fallback));
+                        streamingModel.chat(chatRequest, new ReplyStreamHandler(stream, fallback));
                         return stream.placeholder();
                     }
                 }
             }
-            ChatResponse response = ollamaChatModel.chat(messages);
+            ChatResponse response = ollamaChatModel.chat(chatRequest);
             if (response == null || response.aiMessage().text() == null || response.aiMessage().text().isEmpty()
                     || FinishReason.STOP != response.metadata().finishReason()) {
                 return fallback;
