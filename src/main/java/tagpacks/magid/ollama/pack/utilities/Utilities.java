@@ -26,7 +26,7 @@ import java.util.logging.Logger;
  *   {@link #parseDuration}, {@link #parseTemperature}.</li>
  * </ul>
  * <p>
- * <b>Important:</b> this is how {@code <olla-config>} stores a model and how every other tag finds it again. A model
+ * <b>Important:</b> this is how {@code <olla-cfg>} stores a model and how every other tag finds it again. A model
  * lives in the session's stash ({@code stash-in="story"}, the default) or in the caller's
  * ({@code stash-in="caller"}); its settings always live in the session's. See the README, "Where models live".
  * </p>
@@ -43,7 +43,7 @@ public final class Utilities {
     private Utilities() {}
 
     /**
-     * The retries of an {@code <olla-config>} without a {@code max-retries}: the pack's setting
+     * The retries of an {@code <olla-cfg>} without a {@code max-retries}: the pack's setting
      * {@value Constants#CFGK_QUERY_MAX_RETRIES}.
      *
      * @param ctx the tag's context (the pack's settings)
@@ -59,7 +59,7 @@ public final class Utilities {
     }
 
     /**
-     * The timeout of an {@code <olla-config>} without a readable {@code timeout}: the pack's setting
+     * The timeout of an {@code <olla-cfg>} without a readable {@code timeout}: the pack's setting
      * {@value Constants#CFGK_QUERY_TIMEOUT}, how long one request to a model may take.
      *
      * @param ctx the tag's context (the pack's settings)
@@ -94,7 +94,7 @@ public final class Utilities {
      * asking.
      *
      * @param ctx the tag's context (the pack's settings)
-     * @param url the Ollama server, as in {@code <olla-config url="…">}
+     * @param url the Ollama server, as in {@code <olla-cfg url="…">}
      * @return {@code false} if the server is taken for dead: don't poll it, take its models as not found
      */
     public static boolean determineOllamaUrl(TagContext ctx, String url) {
@@ -278,7 +278,7 @@ public final class Utilities {
      * @param modelId   a model id, as for {@link #getModel}; a prefix doesn't matter
      * @param attribute the setting, e.g. {@link Constants#GUIDELINE_ATTR}
      * @return the setting, from the session's stash, whether or not the model is there; {@code ""} if it isn't set (no
-     *         {@code <olla-config>} with this id has run in this session)
+     *         {@code <olla-cfg>} with this id has run in this session)
      */
     public static String getModelAttribute(TagContext ctx, String modelId, String attribute) {
         ObjectStash stash = ctx.stash();
@@ -292,7 +292,7 @@ public final class Utilities {
      *
      * @param ctx     the tag's context
      * @param modelId a model id, as for {@link #getModel}
-     * @return the name, e.g. {@code qwen2.5:3b}, as {@code <olla-config>} kept it; {@code ""} if it isn't set
+     * @return the name, e.g. {@code qwen2.5:3b}, as {@code <olla-cfg>} kept it; {@code ""} if it isn't set
      */
     public static String getModelName(TagContext ctx, String modelId) {
         ObjectStash stash = ctx.stash();
@@ -307,7 +307,7 @@ public final class Utilities {
      * @param ctx     the tag's context
      * @param element the tag's element, for the error
      * @param modelId a model id, as for {@link #getModel}
-     * @return the model's status, as {@code <olla-config>} left it
+     * @return the model's status, as {@code <olla-cfg>} left it
      * @throws TagException if no model is configured with this id ({@link #noModelConfigured})
      */
     public static Constants.ModelStatus requireModelStatus(TagContext ctx, TagElement element, String modelId) {
@@ -319,7 +319,7 @@ public final class Utilities {
     }
 
     /**
-     * The error for a tag whose model isn't configured: no status, or no model where {@code <olla-config>} keeps it
+     * The error for a tag whose model isn't configured: no status, or no model where {@code <olla-cfg>} keeps it
      * (e.g. a model in the caller's stash, configured in another session).
      *
      * @param element the tag's element
@@ -330,8 +330,8 @@ public final class Utilities {
     public static TagException noModelConfigured(TagElement element, String modelId) {
         return element.hasAttribute("model-id")
                 ? new BadTagAttributeException(element, "model-id",
-                        "no model is configured with this id; configure it with <olla-config id=\"" + modelId + "\" …>")
-                : new TagException("`" + element.name() + "`: no model is configured. Configure one with `<olla-config>`.",
+                        "no model is configured with this id; configure it with <olla-cfg id=\"" + modelId + "\" …>")
+                : new TagException("`" + element.name() + "`: no model is configured. Configure one with `<olla-cfg>`.",
                         element);
     }
 
@@ -348,7 +348,7 @@ public final class Utilities {
      * </ul>
      *
      * @param ctx          the tag's context
-     * @param url          the Ollama server, as in {@code <olla-config url="…">}
+     * @param url          the Ollama server, as in {@code <olla-cfg url="…">}
      * @param forceRefresh ask even if a list is kept already, or the server is taken for dead
      */
     public static void determineAvailableModels(TagContext ctx, String url, boolean forceRefresh) {
@@ -379,12 +379,12 @@ public final class Utilities {
 
     /**
      * Asks an Ollama server for a model's card: what the model can do (its capabilities, e.g. {@code completion},
-     * {@code tools}, {@code decision}) and how it is set up. {@code <olla-config>} decides by the capabilities which
+     * {@code tools}, {@code decision}) and how it is set up. {@code <olla-cfg>} decides by the capabilities which
      * models to build. Asks on every call; nothing is kept.
      *
      * @param ctx     the tag's context
      * @param url     the Ollama server
-     * @param modelId the model's name on the server ({@code <olla-config model="…">}), not the story's id of the
+     * @param modelId the model's name on the server ({@code <olla-cfg model="…">}), not the story's id of the
      *                configuration
      * @return the card as the server gives it; {@code null} if the server doesn't have the model
      *         ({@link #isModelInstalled}) or didn't answer (the reason goes to the log)
@@ -403,7 +403,7 @@ public final class Utilities {
     }
 
     /**
-     * The names a model can be configured by ({@code <olla-config model="…">}): each name as the server lists it, and,
+     * The names a model can be configured by ({@code <olla-cfg model="…">}): each name as the server lists it, and,
      * for a {@code :latest} one, also the name without its tag, as Ollama reads a name without a tag as
      * {@code :latest}. A model with another tag is only found by its full name: {@code llama3:8b}, not {@code llama3}.
      *
@@ -438,7 +438,7 @@ public final class Utilities {
      *
      * @param ctx     the tag's context
      * @param url     the Ollama server
-     * @param modelId the model's name on the server ({@code <olla-config model="…">}), e.g. {@code llama3} or
+     * @param modelId the model's name on the server ({@code <olla-cfg model="…">}), e.g. {@code llama3} or
      *                {@code llama3:8b}; not the story's id of the configuration
      * @return whether the server's list has it; {@code false} if the server can't be asked
      */
@@ -523,7 +523,7 @@ public final class Utilities {
     // ─── durations ──────────────────────────────────────────────────────────
 
     /**
-     * Reads a duration as authors write it ({@code <olla-config timeout="…">}).
+     * Reads a duration as authors write it ({@code <olla-cfg timeout="…">}).
      * <ul>
      *   <li>{@code 2s}, {@code 1.5s}: seconds, fractions allowed;</li>
      *   <li>{@code 500ms}: milliseconds;</li>
@@ -551,7 +551,7 @@ public final class Utilities {
     // ─── temperature ────────────────────────────────────────────────────────
 
     /**
-     * Reads a temperature as authors write it ({@code <olla-config temperature="…">},
+     * Reads a temperature as authors write it ({@code <olla-cfg temperature="…">},
      * {@code <olla-reply temperature="…">}): a number from 0 up, e.g. {@code 0}, {@code 0.4}, {@code 1}.
      *
      * @param text the attribute's value; empty if the attribute is missing

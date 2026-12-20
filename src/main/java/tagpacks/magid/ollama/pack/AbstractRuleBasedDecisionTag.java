@@ -55,7 +55,7 @@ import java.util.regex.Pattern;
  *   <li>{@code input}: the text to judge, usually what the player typed;</li>
  *   <li>{@code rule}: what the model is to decide, in plain words; or an {@code <olla-rule>} child with the same text.
  *   One of the two, not both;</li>
- *   <li>{@code model-id}: the {@code id} of an {@code <olla-config>}; without it, the default model. A model that was
+ *   <li>{@code model-id}: the {@code id} of an {@code <olla-cfg>}; without it, the default model. A model that was
  *   never configured, one the server doesn't have, or a server that can't be reached stops the story;</li>
  *   <li>{@code time-receiver}: a symbol that gets the call's time in milliseconds;</li>
  *   <li>{@code debug-info="yes"}: on a dev server, logs the request, the call's time and the model's raw answer;
@@ -546,7 +546,7 @@ public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
      * Finds the model and builds the request: the two messages, the schema, a cold and short decoding
      *. Sets {@link #ollamaChatModel}, {@link #request}. Asks nothing.
      *
-     * @throws TagException if the model isn't where {@code <olla-config>} keeps it ({@link Utilities#noModelConfigured})
+     * @throws TagException if the model isn't where {@code <olla-cfg>} keeps it ({@link Utilities#noModelConfigured})
      */
     protected void buildChatRequest() {
         ollamaChatModel = Utilities.getModel(tagContext, modelId);

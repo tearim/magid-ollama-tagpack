@@ -34,7 +34,7 @@ import java.util.function.Supplier;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * An Ollama server that doesn't answer, as {@code <olla-config>} and {@code <olla-reset-model-info>} meet it through
+ * An Ollama server that doesn't answer, as {@code <olla-cfg>} and {@code <olla-reset-model-info>} meet it through
  * {@link ServerWideConfig}: after {@code per-url-attempts} failed polls it isn't asked again during the wait, and its
  * models are {@code NOT_FOUND} at once; a refresh asks anyway and finds it again. And what a story learns of it:
  * {@code required} stops the story for a model it can't use, {@code receiver} gets the model's status. The server is
@@ -154,17 +154,17 @@ class DeadServerTest {
                 });
     }
 
-    /** Runs {@code <olla-config url model="m" id>} and gives the configuration's status. */
+    /** Runs {@code <olla-cfg url model="m" id>} and gives the configuration's status. */
     private String configure(String id) {
         return configure(id, Map.of());
     }
 
-    /** Runs {@code <olla-config url model="m" id + extra>} and gives the configuration's status. */
+    /** Runs {@code <olla-cfg url model="m" id + extra>} and gives the configuration's status. */
     private String configure(String id, Map<String, String> extra) {
         Map<String, String> attributes = new HashMap<>(Map.of("url", url, "model", "m", "id", id));
         attributes.putAll(extra);
-        TagElement config = element("config", attributes);
-        ConfigTag tag = new ConfigTag();
+        TagElement config = element("cfg", attributes);
+        CfgTag tag = new CfgTag();
         tag.bind(config, context);
         tag.process(config, "");
         return Utilities.getModelAttribute(context, id, Constants.STATUS_ATTR);

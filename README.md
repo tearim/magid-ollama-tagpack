@@ -119,7 +119,7 @@ not an explicit click — should determine which are available.
 
 ## What works
 
-- **Several models at once.** `<olla-config>` names a model under an `id`; tags pick one with `model-id`, or use the
+- **Several models at once.** `<olla-cfg>` names a model under an `id`; tags pick one with `model-id`, or use the
   default. A story can use a small fast model for decisions and a larger one for prose, or compare models on the
   same inputs. A configuration lives in the session's stash, or in the caller's stash so it follows the user from
   session to session ([Where models live](#where-models-live)).
@@ -128,31 +128,45 @@ not an explicit click — should determine which are available.
   (`qwen3.5:0.8b`, `qwen3.5:4b`, `mimo-v2.6`) and a decision model (`d3:2b`).
 - **Streamed replies.** `<olla-reply>` streams the answer to the player as it is written, with a `warm-up` text
   until the first words and a `fallback` when the model fails, times out or isn't there; `stream="no"` waits for the
-  whole answer. A `temperature` on `<olla-config>` sets how freely the model words its replies, and one on
+  whole answer. A `temperature` on `<olla-cfg>` sets how freely the model words its replies, and one on
   `<olla-reply>` replaces it for that reply; without either, the model keeps its own.
 - **Decisions.** `<olla-select>` lets the model pick one of the author's options for the player's input, and set
   flags and assessments on the way. `<olla-filter>` asks one question per choice, show it, hide it or neither, and shows or hides
   the story's choices by the answers (`<olla-for-choice target="…" show-when="…" hide-when="…"/>`; neither and a
   model that fails change nothing). The answer is constrained by a JSON schema (temperature 0, fixed seed); the
   player's input is fenced off between random markers, so it is treated as data, not as instructions.
-- **Hosted models.** `api-key="name"` on `<olla-config>` names a key that the server keeps; the story never holds
+- **Hosted models.** `api-key="name"` on `<olla-cfg>` names a key that the server keeps; the story never holds
   it ([API keys](#api-keys)). `max-retries` resends a failed request (not a streamed one).
 - **When Ollama isn't there.** An Ollama server that fails a few polls in a row is taken for dead for a while, across
   the whole Magid server, so a story doesn't wait for it at every tag; one that comes back is found again without a
-  restart. The story decides what a missing model means: `<olla-config required="yes">` stops it with a clear
+  restart. The story decides what a missing model means: `<olla-cfg required="yes">` stops it with a clear
   message, `receiver="…"` hands it the model's status (`NOT_FOUND`, `OK_STREAMING`, …) to branch on, and without
   either it goes on and its replies show their fallbacks.
 
 ```xml
-<olla-config url="http://localhost:11434" model="qwen3.5:4b" id="clerk" receiver="$clerk-status"/>
+<olla-cfg url="http://localhost:11434" model="qwen3.5:4b" id="clerk" receiver="$clerk-status"/>
 <if really="$({clerk-status} == 'NOT_FOUND')">
     <show>The clerk is out today; the doors still work.</show>
 </if>
 ```
 
-Tags: `<olla-config>`, `<olla-persona>` (the persona a model speaks as), `<olla-reply>`, `<olla-select>` with
+Tags: `<olla-cfg>`, `<olla-persona>` (the persona a model speaks as), `<olla-reply>`, `<olla-select>` with
 `<olla-rule>`, `<olla-option>`, `<olla-flag>`, `<olla-assess>`, `<olla-filter>` with `<olla-for-choice>`, and
 `<olla-reset-model-info>`.
+
+### `<olla-config>` is now `<olla-cfg>`
+
+The tag that sets up a model was called `<olla-config>`. Only the name changed: its attributes and what it does are
+the same. **In your stories, replace `<olla-config` with `<olla-cfg`.** The old name is gone, and Magid skips tags it
+doesn't know, so a story that still uses it has no models set up.
+
+**Why:** a story may use a pack's tags without their prefix (`<extend with="magid-ollama-pack" as="none"/>`). The tag
+was then written `<config>`, which is the name of the story's own section, the very one that holds the `<extend>`. Magid
+looks that section up by its name, so the two could be taken for each other. `<cfg>` can't be. There is no alias for the
+old name, because it would bring the clash back.
+
+`magid-openai-pack` made the same change (`<oai-cfg>`). The two packs still share other names (`persona`, `reply`,
+`select`, `filter` and more), so a story that uses both can drop the prefix of one of them only.
 
 ## What you need
 
@@ -164,7 +178,7 @@ Tags: `<olla-config>`, `<olla-persona>` (the persona a model speaks as), `<olla-
     ([API keys](#api-keys)).
 - **Models:** any chat model works with every tag. A decision model (Ollama's `decision` capability, served at
   `/v1/systemone`) is optional: the decision tags use it when a configuration has one, and ask a chat model for a
-  JSON answer otherwise. If the server lacks a model, `<olla-config>` says so in its status (and stops the story if
+  JSON answer otherwise. If the server lacks a model, `<olla-cfg>` says so in its status (and stops the story if
   the model is `required`), `<olla-reply>` shows its `fallback`, and a decision tag stops the story (a decision routes
   the story, so it never goes on without one).
 
@@ -181,7 +195,7 @@ The pack keeps what it learns in three places, each chosen for what it holds.
   reload, and the user's sessions share them (two tabs, or a new session while an old one is still open); they go
   when the user's last session ends. A model's **status and guideline stay in the session's stash** even then: what
   one session finds out about a model (missing, refreshed) must not change another, so a carried model is checked
-  again by its `<olla-config>` in each new session, and counts as not set up until then.
+  again by its `<olla-cfg>` in each new session, and counts as not set up until then.
 - **Server-wide, in memory:** only whether each Ollama server answers. That is a fact about the server, not about a
   player or a story, so one failed poll spares every session the wait. A server that fails `per-url-attempts` polls
   in a row isn't polled for `wait-till-revive-url-ms`, then once again; one good answer brings it back, and so does
@@ -198,8 +212,8 @@ or sets it to something that isn't a whole number, so the pack works with no set
 |---|---|---|---|
 | `per-url-attempts` | 3 | 3 | failed polls in a row before a server is taken for dead |
 | `wait-till-revive-url-ms` | 60000 | 1500 | how long a dead server isn't polled, in milliseconds |
-| `query-max-retries` | 2 | 2 | how often a failed request to a model is sent again, when an `<olla-config>` has no `max-retries` (not a streamed one) |
-| `query-timeout-ms` | 2000 | 15000 | how long a request to a model may take, in milliseconds, when an `<olla-config>` has no `timeout` |
+| `query-max-retries` | 2 | 2 | how often a failed request to a model is sent again, when an `<olla-cfg>` has no `max-retries` (not a streamed one) |
+| `query-timeout-ms` | 2000 | 15000 | how long a request to a model may take, in milliseconds, when an `<olla-cfg>` has no `timeout` |
 
 ## API keys
 
@@ -212,14 +226,14 @@ MAGID_PLUGIN_MAGID__OLLAMA__PACK_ALICE__KEY=alice-page.com;another-key       # <
 ```
 
 ```xml
-<olla-config url="https://ollama.com" model="gpt-oss:20b" id="clerk" api-key="ollama-cloud" timeout="30s"/>
+<olla-cfg url="https://ollama.com" model="gpt-oss:20b" id="clerk" api-key="ollama-cloud" timeout="30s"/>
 ```
 
 - The name is looked up under the pack's prefix (`magid.plugin.magid-ollama-pack.<name>`: a system property, the
   environment variable above, or the pack's settings files), so a story can reach only `MAGID_PLUGIN_MAGID__OLLAMA__PACK_*`
   variables, never the server's other secrets.
 - **A key belongs to one host.** Its value is `<host>;<key>` (split at the first `;`); without a host it is a key
-  for `ollama.com`. It is given out only when the `<olla-config>`'s `url` is on that host; otherwise the story stops
+  for `ollama.com`. It is given out only when the `<olla-cfg>`'s `url` is on that host; otherwise the story stops
   with "API KEY NOT SENT" and nothing is sent. Hosts are compared whole (a sub-domain is another host), the host is a
   bare name (no `https://`, port or path), and a malformed value stops with "API KEY MISCONFIGURED".
 - **A key travels over `https` only.** An `http://` `url` with an `api-key` stops with "API KEY NOT SENT", except to
@@ -234,7 +248,7 @@ MAGID_PLUGIN_MAGID__OLLAMA__PACK_ALICE__KEY=alice-page.com;another-key       # <
 - **Limits:** the guard protects keys from stories, not from tagpacks (Java code the server trusts). An author who
   can write stories on your server can still spend your key at its own host (set a spending limit).
 
-The full rules, with the lookup order and the failure cases: the Javadoc of `ConfigTag` ("API keys").
+The full rules, with the lookup order and the failure cases: the Javadoc of `CfgTag` ("API keys").
 
 ## Example: FictionalBank's virtual lobby
 
@@ -255,8 +269,8 @@ the message field (rendered with the story's stylesheet on the browser client's 
 - Fifteen sample messages and three injection attempts (marked 🕵️) fill the message field, a `text-area`.
 
 **To run it:** copy `examples/fictional-bank` into the server's content directory; pull the two models its
-`<olla-config>`s name (`d3:2b` as the judge, `qwen3.5:4b` as the clerk) or change them to models you have (any chat
-model can judge); for a hosted Ollama, use the commented `<olla-config>` and set the key as above. Then choose the
+`<olla-cfg>`s name (`d3:2b` as the judge, `qwen3.5:4b` as the clerk) or change them to models you have (any chat
+model can judge); for a hosted Ollama, use the commented `<olla-cfg>` and set the key as above. Then choose the
 story in a Magid client.
 
 **Limitations, plainly:**

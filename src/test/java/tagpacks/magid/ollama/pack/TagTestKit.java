@@ -292,7 +292,7 @@ final class TagTestKit {
     }
 
     /**
-     * Runs {@code <olla-config>} for the fake server, without retries (a failing server fails at once).
+     * Runs {@code <olla-cfg>} for the fake server, without retries (a failing server fails at once).
      *
      * @param model      the model's name on the server: {@code m} is there, any other name is not
      * @param attributes more attributes: {@code id}, {@code guideline}, …
@@ -303,8 +303,8 @@ final class TagTestKit {
         all.put("url", url());
         all.put("model", model);
         all.put("max-retries", "0");
-        TagElement config = element("olla-config", all);
-        ConfigTag tag = new ConfigTag();
+        TagElement config = element("olla-cfg", all);
+        CfgTag tag = new CfgTag();
         tag.bind(config, context);
         tag.process(config, "action");
         return Utilities.getModelAttribute(context, all.getOrDefault("id", ""), Constants.STATUS_ATTR);

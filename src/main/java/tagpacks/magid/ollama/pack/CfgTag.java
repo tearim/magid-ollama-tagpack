@@ -15,7 +15,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * {@code <olla-config url="…" model="…" [id="…"] [guideline="…"] [stash-in="story|caller"] [timeout="…"]
+ * {@code <olla-cfg url="…" model="…" [id="…"] [guideline="…"] [stash-in="story|caller"] [timeout="…"]
  * [max-retries="…"] [temperature="…"] [api-key="…"] [required="yes|no"] [receiver="…"]/>}: configures an Ollama model (a chat model and its streaming twin, a decision
  * model, or both, as the server says the model can) and keeps it where the other tags find it ({@link Utilities}).
  * <ul>
@@ -71,7 +71,7 @@ import java.util.regex.Pattern;
  * model, the tag builds it and its streaming twin (the same server and model, which {@code <olla-reply>} streams with when the client takes streamed texts) and sets
  * the status {@link Constants.ModelStatus#OK_STREAMING}. If not, or if the server can't be reached, it builds nothing
  * and sets {@link Constants.ModelStatus#NOT_FOUND}: the story goes on, and every {@code <olla-reply>} to this model
- * shows its {@code fallback}. A model id that no {@code <olla-config>} ever set up is the author's error instead:
+ * shows its {@code fallback}. A model id that no {@code <olla-cfg>} ever set up is the author's error instead:
  * {@code <olla-reply>} stops the story for it.
  * A server that failed {@code per-url-attempts} polls in a row isn't asked again until {@code wait-till-revive-url-ms}
  * has passed: its models are {@code NOT_FOUND} at once, so a story whose Ollama is down doesn't wait for every tag
@@ -80,7 +80,7 @@ import java.util.regex.Pattern;
  * <p>
  * The status and the guideline are kept in the session's stash whatever {@code stash-in} says ({@link Utilities}).
  * The models are built when the tag runs: a model kept in the caller's stash keeps its timeout until an
- * {@code <olla-config>} with the same id runs again; in a new session it needs that run anyway, for its status.
+ * {@code <olla-cfg>} with the same id runs again; in a new session it needs that run anyway, for its status.
  * </p>
  * An action tag ({@code <on-entry>}, an action): in a description it is skipped, as it prints nothing.
  *
@@ -137,11 +137,11 @@ import java.util.regex.Pattern;
  * }</pre>
  * <p>and in the story, a hosted model for the replies beside a local one for the decisions:</p>
  * <pre>{@code
- * <olla-config url="https://ollama.com" model="gpt-oss:20b" id="clerk" api-key="ollama-cloud" timeout="30s"/>
- * <olla-config url="http://localhost:11434" model="qwen3.5:4b" id="judge"/>
+ * <olla-cfg url="https://ollama.com" model="gpt-oss:20b" id="clerk" api-key="ollama-cloud" timeout="30s"/>
+ * <olla-cfg url="http://localhost:11434" model="qwen3.5:4b" id="judge"/>
  * }</pre>
  * <p>
- * Several {@code <olla-config>}s, and several stories, may use the same name; a second hosted account is a second name
+ * Several {@code <olla-cfg>}s, and several stories, may use the same name; a second hosted account is a second name
  * ({@code api-key="team-b"} → {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_TEAM__B}).
  * </p>
  * <p>
@@ -188,9 +188,9 @@ import java.util.regex.Pattern;
  * @author JavaDocs: Claude Code (Model: claude-opus-5-5)
  * @author Refactoring: Claude Code (agentic refactoring)
  */
-@MagidXmlTag(target = "config", types = {SemanticType.DYNAMIC_GENERATOR})
-public class ConfigTag extends MagidTag {
-    private static final Logger logger = Logger.getLogger(ConfigTag.class.getName());
+@MagidXmlTag(target = "cfg", types = {SemanticType.DYNAMIC_GENERATOR})
+public class CfgTag extends MagidTag {
+    private static final Logger logger = Logger.getLogger(CfgTag.class.getName());
     /**
      * Checks that the server has the model; if it does, builds the model and keeps it where {@code stash-in} says.
      * Keeps its status and guideline in the session's stash either way.

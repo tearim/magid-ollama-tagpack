@@ -213,11 +213,11 @@ class FilterTagTest {
         return element("olla-flag", Map.of("name", name, "when", when, "receiver", receiver), List.of());
     }
 
-    /** {@code <olla-config>} for the fake server's model, as the default model. */
+    /** {@code <olla-cfg>} for the fake server's model, as the default model. */
     private void configureTheModel() {
-        TagElement config = element("olla-config", Map.of("url", "http://127.0.0.1:" + server.getAddress().getPort(),
+        TagElement config = element("olla-cfg", Map.of("url", "http://127.0.0.1:" + server.getAddress().getPort(),
                 "model", "m"), List.of());
-        ConfigTag tag = new ConfigTag();
+        CfgTag tag = new CfgTag();
         tag.bind(config, context);
         tag.process(config, "");
         assertEquals(Constants.ModelStatus.OK_STREAMING.toString(),

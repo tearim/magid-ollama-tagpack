@@ -23,7 +23,7 @@ import java.util.Map;
 import java.util.logging.Logger;
 
 /**
- * {@code <olla-reply>}: asks a model configured by {@code <olla-config>} and prints its answer.
+ * {@code <olla-reply>}: asks a model configured by {@code <olla-cfg>} and prints its answer.
  * <pre>{@code
  * <olla-persona id="butler" rule="You are a butler. You answer politely, in two sentences."/>
  * ...
@@ -36,13 +36,13 @@ import java.util.logging.Logger;
  *   <li>{@code request}: what the model is asked;</li>
  *   <li>{@code persona}: the id of an {@code <olla-persona>}, the role the model answers in; an undefined one is
  *   logged, and the model answers without a role;</li>
- *   <li>{@code model-id}: the {@code id} of an {@code <olla-config>}; without it, the default model. A model that was
+ *   <li>{@code model-id}: the {@code id} of an {@code <olla-cfg>}; without it, the default model. A model that was
  *   never configured stops the story;</li>
  *   <li>{@code warm-up}: what a streamed reply shows until the model's first words;</li>
  *   <li>{@code fallback}: what the reply shows if the model can't answer (it is missing or unreachable, it times out,
  *   its answer is empty or cut off); without it, nothing. The error goes to the log;</li>
  *   <li>{@code temperature}: how freely this reply is worded, a number from 0 up (0: the most likely answer every
- *   time); without it, or with a value that isn't such a number (logged), the model's ({@code <olla-config>});</li>
+ *   time); without it, or with a value that isn't such a number (logged), the model's ({@code <olla-cfg>});</li>
  *   <li>{@code stream="no"}: wait for the whole answer even when the client takes streamed texts.</li>
  * </ul>
  * <p>
@@ -53,7 +53,7 @@ import java.util.logging.Logger;
  * In a description the answer joins the text around it; in an action it is narrated. A description is rendered again
  * on every action in its scene, and each rendering asks the model again.
  * </p>
- * The model's system message is its {@code guideline} ({@code <olla-config>}), then the persona's rule.
+ * The model's system message is its {@code guideline} ({@code <olla-cfg>}), then the persona's rule.
  *
  * @author Mark-Marion Gondelman (Creator)
  * @author JavaDocs: Claude Code (Model: claude-opus-5-5)
@@ -66,7 +66,7 @@ public class ReplyTag extends MagidTag {
      * Asks the model and returns its answer as the text.
      *
      * @return the model's answer, joining the text before it; the {@code fallback} if the model can't answer
-     * @throws BadTagAttributeException if no {@code <olla-config>} set up the model {@code model-id} names
+     * @throws BadTagAttributeException if no {@code <olla-cfg>} set up the model {@code model-id} names
      * @throws TagException             if there is no {@code model-id} and no default model was set up
      */
     @Override
@@ -91,7 +91,7 @@ public class ReplyTag extends MagidTag {
         }
         String request = getAttributeAsString("request");
         String modelId = getAttributeAsString("model-id");
-        // null: the temperature <olla-config> gave the model
+        // null: the temperature <olla-cfg> gave the model
         Double temperature = Utilities.parseTemperature(getAttributeAsString(Constants.TEMPERATURE_ATTR));
         if ( temperature == null && !getAttributeAsString(Constants.TEMPERATURE_ATTR).isBlank() ) {
             logger.warning("`" + element.name() + "`: temperature `" + getAttributeAsString(Constants.TEMPERATURE_ATTR)
@@ -127,7 +127,7 @@ public class ReplyTag extends MagidTag {
             messages.add(new SystemMessage(system));
         }
         messages.add(new UserMessage(request));
-        // the model's own settings (<olla-config>) stay; only a temperature given here replaces the model's
+        // the model's own settings (<olla-cfg>) stay; only a temperature given here replaces the model's
         ChatRequest chatRequest = ChatRequest.builder()
                 .messages(messages)
                 .parameters(ChatRequestParameters.builder().temperature(temperature).build())

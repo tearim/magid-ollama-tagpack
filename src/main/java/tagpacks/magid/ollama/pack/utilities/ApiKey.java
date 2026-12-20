@@ -3,7 +3,7 @@ package tagpacks.magid.ollama.pack.utilities;
 import com.zarterstein.magid.api.tags.TagContext;
 import com.zarterstein.magid.api.tags.TagElement;
 import com.zarterstein.magid.api.tags.TagException;
-import tagpacks.magid.ollama.pack.ConfigTag;
+import tagpacks.magid.ollama.pack.CfgTag;
 
 import java.util.HashMap;
 import java.util.Locale;
@@ -12,14 +12,14 @@ import java.util.Set;
 import java.util.logging.Logger;
 
 /**
- * The API key of an {@code <olla-config>}: finds the key its {@code api-key} attribute names, checks that it may be
+ * The API key of an {@code <olla-cfg>}: finds the key its {@code api-key} attribute names, checks that it may be
  * sent to the tag's {@code url}, and returns the header that carries it.
  * <pre>{@code
  * MAGID_PLUGIN_MAGID__OLLAMA__PACK_MY__KEY=alice-page.com;VerySecret123      (the server's environment)
  *
- * <olla-config url="https://alice-page.com" model="llama3" api-key="my-key"/>
+ * <olla-cfg url="https://alice-page.com" model="llama3" api-key="my-key"/>
  * }</pre>
- * The story holds the key's name, the pack's settings hold the key (how to set one up: {@link ConfigTag}, "API keys").
+ * The story holds the key's name, the pack's settings hold the key (how to set one up: {@link CfgTag}, "API keys").
  * <ul>
  *   <li>{@link #checkAndSetApiKey} is the entry point: it does all of the below and returns
  *   {@code Authorization: Bearer <key>}, or stops the tag.</li>
@@ -49,7 +49,7 @@ public class ApiKey {
     private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]");
 
     /**
-     * The headers that carry an {@code <olla-config>}'s API key. Looks the {@code api-key} attribute up as a name in the
+     * The headers that carry an {@code <olla-cfg>}'s API key. Looks the {@code api-key} attribute up as a name in the
      * pack's settings ({@code TagContext.pluginProps()}), reads the value ({@link #parseApiKey}) and gives the key out
      * only if {@code url} is on the key's host ({@link #isDomainApplicable}) and may carry a key
      * ({@link #mayCarryAKey}).
@@ -61,8 +61,8 @@ public class ApiKey {
      * </p>
      *
      * @param ctx     the tag's context: the pack's settings, whether this is a dev server
-     * @param element the {@code <olla-config>}, which has an {@code api-key}; {@code null} gives no headers
-     * @param url     the {@code <olla-config>}'s {@code url}: where the key would go
+     * @param element the {@code <olla-cfg>}, which has an {@code api-key}; {@code null} gives no headers
+     * @param url     the {@code <olla-cfg>}'s {@code url}: where the key would go
      * @return {@code Authorization: Bearer <key>}, for every model of the configuration; the key without its host part
      * @throws TagException <ul>
      *                      <li>the name isn't set and the risk attribute is missing, has another value than
@@ -89,7 +89,7 @@ public class ApiKey {
                     throw new TagException("If you are using `" + RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED+ "` in DEV MODE, to use it, the value of it must be set to `tRuEeE!`. You must be aware that you might be leaking your API keys.", element);
                 }
                 candidate = element.attribute("api-key");
-                logger.warning("!!! API KEY WRITTEN INTO THE STORY !!! <olla-config> at " + element.name() + " uses the api-key attribute as the key "
+                logger.warning("!!! API KEY WRITTEN INTO THE STORY !!! <olla-cfg> at " + element.name() + " uses the api-key attribute as the key "
                         + "itself, because `" + RIDICULOUSLY_LONG_ATTRIBUTE_NAME_SO_IT_IS_DISCOURAGED_TO_BE_USED + "` says so. Everything that reads the story can read this key: its file on "
                         + "disk, the repository it is committed to, every backup and copy of the bundle, and anyone who can download the "
                         + "story from this server. A key in a story must be treated as public: revoke it at the provider as soon as you're "
@@ -117,14 +117,14 @@ public class ApiKey {
                     + " to be sent there. Nothing was sent.", element);
         }
         if ( !isDomainApplicable(key.host(), urlHost)) {
-            throw new TagException("API KEY NOT SENT: " + keyName + " is for the host `" + key.host() + "`, and this <olla-config>'s `url` is on `"
+            throw new TagException("API KEY NOT SENT: " + keyName + " is for the host `" + key.host() + "`, and this <olla-cfg>'s `url` is on `"
                     + urlHost + "`. A key goes only to its own host, so that a story can't send it elsewhere. If `" + urlHost
                     + "` is the right server, set the key for it in the server's environment or .env: "
                     + "MAGID_PLUGIN_MAGID__OLLAMA__PACK_<NAME>=" + urlHost + ";<key> (one host per key; a value without a host is for `"
                     + DEFAULT_KEY_HOST + "` only).", element);
         }
         if ( !mayCarryAKey(url)) {
-            throw new TagException("API KEY NOT SENT: this <olla-config>'s `url` is an http address, and over http anyone on the way to `"
+            throw new TagException("API KEY NOT SENT: this <olla-cfg>'s `url` is an http address, and over http anyone on the way to `"
                     + urlHost + "` could read " + keyName + ". Write the `url` with https://. Only this machine itself (localhost, "
                     + "127.0.0.1, [::1]) may be reached over http with a key.", element);
         }

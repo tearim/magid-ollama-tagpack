@@ -12,14 +12,14 @@ import java.util.logging.Logger;
  * <pre>{@code
  * <action id="try-again">
  *     <olla-reset-model-info for-url="http://localhost:11434"/>
- *     <olla-config url="http://localhost:11434" model="llama3" id="clerk"/>
+ *     <olla-cfg url="http://localhost:11434" model="llama3" id="clerk"/>
  * </action>
  * }</pre>
  * <ul>
- *   <li>{@code for-url}: the server, as in {@code <olla-config url="…">}; without it, the tag logs a warning and does
+ *   <li>{@code for-url}: the server, as in {@code <olla-cfg url="…">}; without it, the tag logs a warning and does
  *   nothing.</li>
  * </ul>
- * It renews only the server's list: run the model's {@code <olla-config>} again after it, as above, or the model keeps
+ * It renews only the server's list: run the model's {@code <olla-cfg>} again after it, as above, or the model keeps
  * its old status. It runs in an action or {@code <on-entry>} and prints nothing.
  *
  * @author Mark-Marion Gondelman (Creator)

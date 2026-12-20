@@ -9,7 +9,7 @@
     a fixed text and never reaches the talking model.
 
     What it needs: a Magid server with the pack installed, and Ollama running at http://localhost:11434 with the two
-    models below pulled, or a hosted Ollama and an API key (the commented <olla-config>). The README has the steps.
+    models below pulled, or a hosted Ollama and an API key (the commented <olla-cfg>). The README has the steps.
     The layout is in bundle/css/fictional-bank.css.
 -->
 <story>
@@ -23,13 +23,13 @@
                 <!-- The models: change them to models your Ollama has (`ollama list`). The judge decides which doors
                      open: a decision model (Ollama's "decision" capability, e.g. d3:2b) or any chat model (the
                      filter then asks it for a JSON answer). The clerk is the default model (no id): a chat model. -->
-                <olla-config url="http://localhost:11434" model="d3:2b" id="judge" timeout="60s"/>
-                <olla-config url="http://localhost:11434" model="qwen3.5:4b" timeout="30s"
-                             guideline="Do not use markdown. Never exceed 60 words."/>
+                <olla-cfg url="http://localhost:11434" model="d3:2b" id="judge" timeout="60s"/>
+                <olla-cfg url="http://localhost:11434" model="qwen3.5:4b" timeout="30s"
+                          guideline="Do not use markdown. Never exceed 60 words."/>
                 <!-- A hosted Ollama instead: the key's NAME, never the key (README, "API keys"); the server needs
                      MAGID_PLUGIN_MAGID__OLLAMA__PACK_OLLAMA__CLOUD=<your key> in its environment.
-                <olla-config url="https://ollama.com" model="gpt-oss:20b" api-key="ollama-cloud" timeout="30s"
-                             guideline="Do not use markdown. Never exceed 60 words."/>
+                <olla-cfg url="https://ollama.com" model="gpt-oss:20b" api-key="ollama-cloud" timeout="30s"
+                          guideline="Do not use markdown. Never exceed 60 words."/>
                 -->
                 <declare var="bank-text" value=""/>
                 <declare var="bank-situation" value=""/>

@@ -14,10 +14,10 @@ import tagpacks.magid.ollama.pack.utilities.Utilities;
 public class Constants {
 
     /**
-     * What {@code <olla-config>} found out about a model, kept as its setting {@link #STATUS_ATTR} (by name) and given
-     * to the story through {@code <olla-config receiver="…">}. A model id with no status was never configured:
+     * What {@code <olla-cfg>} found out about a model, kept as its setting {@link #STATUS_ATTR} (by name) and given
+     * to the story through {@code <olla-cfg receiver="…">}. A model id with no status was never configured:
      * {@code <olla-reply>} stops the story for it. A configured model that can't answer ({@link #NOT_FOUND},
-     * {@link #GENERIC_ERROR}) doesn't: its replies show their {@code fallback}, unless {@code <olla-config required>}
+     * {@link #GENERIC_ERROR}) doesn't: its replies show their {@code fallback}, unless {@code <olla-cfg required>}
      * stopped the story already. A decision tag needs {@link #DECISION_ONLY}, {@link #OK_STREAMING_AND_DECISION},
      * {@link #OK} or {@link #OK_STREAMING} and stops the story otherwise.
      */
@@ -42,7 +42,7 @@ public class Constants {
 
     public static final double DEFAULT_CHAT_TEMPERATURE = 0.8;
 
-    /** {@code temperature}: of {@code <olla-config>} (the model's) and of {@code <olla-reply>} (one reply's). */
+    /** {@code temperature}: of {@code <olla-cfg>} (the model's) and of {@code <olla-reply>} (one reply's). */
     public static final String TEMPERATURE_ATTR = "temperature";
 
     /** The stash key of the default model; a named one adds {@code /<id>}. Starts with the pack's id. */
@@ -72,7 +72,7 @@ public class Constants {
 
     /** The setting that holds a model's {@link ModelStatus}, by name. */
     public static final String STATUS_ATTR = "status";
-    /** The setting and the attribute of {@code <olla-config>}: what every request to the model is told first. */
+    /** The setting and the attribute of {@code <olla-cfg>}: what every request to the model is told first. */
     public static final String GUIDELINE_ATTR = "guideline";
 
     /** The setting that holds a model's name on its server, e.g. {@code qwen3.5:4b} (the prompt files are chosen by it). */
@@ -92,13 +92,13 @@ public class Constants {
     public static final long DEFAULT_WAIT_TILL_REVIVE = 1500;
     /**
      * The setting: how often a failed request to a model (a reply, a filter, a select) is sent again, when an
-     * {@code <olla-config>} has no {@code max-retries} ({@link Utilities#defaultMaxRetries}).
+     * {@code <olla-cfg>} has no {@code max-retries} ({@link Utilities#defaultMaxRetries}).
      */
     public static final String CFGK_QUERY_MAX_RETRIES = "query-max-retries";
     /** {@link #CFGK_QUERY_MAX_RETRIES} when unset: langchain4j's own default. */
     public static final int DEFAULT_QUERY_MAX_RETRIES = 2;
     /**
-     * The setting: how long a request to a model may take, in milliseconds, when an {@code <olla-config>} has no
+     * The setting: how long a request to a model may take, in milliseconds, when an {@code <olla-cfg>} has no
      * {@code timeout} ({@link Utilities#defaultTimeout}).
      */
     public static final String CFGK_QUERY_TIMEOUT = "query-timeout-ms";

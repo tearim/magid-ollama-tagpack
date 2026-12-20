@@ -29,7 +29,7 @@ import java.util.function.Supplier;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * {@link Utilities}: where {@code <olla-config>} keeps a model, and how {@code <olla-reply>} finds it again. No model is
+ * {@link Utilities}: where {@code <olla-cfg>} keeps a model, and how {@code <olla-reply>} finds it again. No model is
  * ever asked anything: building an {@link OllamaChatModel} doesn't connect.
  *
  * @author Mark-Marion Gondelman (Orchestration)
@@ -190,7 +190,7 @@ class UtilitiesTest {
         assertNull(Utilities.getModel(context, "gpt"));
     }
 
-    // ─── the pack's defaults for <olla-config> ──────────────────────────────
+    // ─── the pack's defaults for <olla-cfg> ──────────────────────────────
 
     @Test
     void withoutTheSettingTheRetriesAreTheBuiltInDefault() {
@@ -339,7 +339,7 @@ class UtilitiesTest {
     void theErrorForAModelIdNamesIt() {
         TagException e = Utilities.noModelConfigured(element(Map.of("model-id", "gpt")), "gpt");
 
-        assertTrue(e.getMessage().contains("<olla-config id=\"gpt\""), e.getMessage());
+        assertTrue(e.getMessage().contains("<olla-cfg id=\"gpt\""), e.getMessage());
     }
 
     // ─── ids ────────────────────────────────────────────────────────────────

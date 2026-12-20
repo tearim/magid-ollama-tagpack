@@ -35,7 +35,7 @@ import java.util.function.Supplier;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The {@code api-key} of {@code <olla-config>} ({@link ConfigTag}), read by {@link ApiKey#checkAndSetApiKey}: the
+ * The {@code api-key} of {@code <olla-cfg>} ({@link CfgTag}), read by {@link ApiKey#checkAndSetApiKey}: the
  * attribute names a key in the pack's settings (the environment variable
  * {@code MAGID_PLUGIN_MAGID__OLLAMA__PACK_<NAME>}, a {@code -D} property or the pack's settings file), and the key goes
  * to the Ollama server as {@code Authorization: Bearer <key>}. A name that isn't set is taken for a key pasted into the
@@ -162,8 +162,8 @@ class ApiKeyTest {
     private static TagElement element(Map<String, String> attributes) {
         return (TagElement) Proxy.newProxyInstance(ApiKeyTest.class.getClassLoader(), new Class<?>[]{TagElement.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "name" -> "olla-" + attributes.getOrDefault(LOCAL_NAME, "config");
-                    case "localName" -> attributes.getOrDefault(LOCAL_NAME, "config");
+                    case "name" -> "olla-" + attributes.getOrDefault(LOCAL_NAME, "cfg");
+                    case "localName" -> attributes.getOrDefault(LOCAL_NAME, "cfg");
                     case "hasAttribute" -> attributes.containsKey((String) args[0]);
                     case "attribute" -> attributes.getOrDefault((String) args[0], "");
                     case "attributeNames" -> attributes.keySet();
@@ -172,12 +172,12 @@ class ApiKeyTest {
                 });
     }
 
-    /** Runs {@code <olla-config url model id=… + extra>}. */
+    /** Runs {@code <olla-cfg url model id=… + extra>}. */
     private void configure(boolean devMode, Map<String, String> extra) {
         Map<String, String> attributes = new HashMap<>(Map.of("url", url, "model", MODEL, "id", "cloud"));
         attributes.putAll(extra);
         TagElement element = element(attributes);
-        ConfigTag tag = new ConfigTag();
+        CfgTag tag = new CfgTag();
         tag.bind(element, context(devMode));
         tag.process(element, "");
     }
@@ -289,7 +289,7 @@ class ApiKeyTest {
 
     // ─── a key is bound to one host: checkAndSetApiKey ──────────────────────
 
-    /** The headers for {@code <olla-config url api-key="KEY">}, with the setting {@code KEY} = {@code value}. */
+    /** The headers for {@code <olla-cfg url api-key="KEY">}, with the setting {@code KEY} = {@code value}. */
     private Map<String, String> headers(String value, String configUrl) {
         settings.put("KEY", value);
         return ApiKey.checkAndSetApiKey(context(false), element(Map.of("api-key", "KEY")), configUrl);
