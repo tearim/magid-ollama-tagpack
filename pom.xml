@@ -14,7 +14,7 @@
     <properties>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <magid-api.version>0.1-SNAPSHOT</magid-api.version>
+        <magid-api.version>0.1.2</magid-api.version>
     </properties>
 
     <!-- magid-api comes from GitHub Packages (a token is needed even to read it), or from a local
