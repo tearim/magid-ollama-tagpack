@@ -465,6 +465,17 @@ class SelectTagTest {
     }
 
     @Test
+    void anOptionWithDefaultOneIsTheDefault() throws IOException {
+        aDecisionModel();
+        kit.decisionAnswers = "{" + choiceOf("unsure") + "}";
+
+        select(WORTHY, UNWORTHY, element("olla-option", attributes("value", "unsure", "when", "you can't tell", "default", "1")));
+
+        String unsure = kit.lastDecision().at("/questions/main question/criteria/unsure").asText();
+        assertTrue(unsure.toLowerCase().contains("default"), unsure);
+    }
+
+    @Test
     void aDecisionModelsFlagIsTrueFromHalfProbability() {
         aDecisionModel();
         kit.decisionAnswers = "{" + choiceOf("worthy") + ",\"food\":{\"type\":\"noul\",\"noul\":0.5}}";

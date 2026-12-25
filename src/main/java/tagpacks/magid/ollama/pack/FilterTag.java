@@ -3,8 +3,10 @@ package tagpacks.magid.ollama.pack;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.zarterstein.magid.api.som.ChoiceInterface;
 import com.zarterstein.magid.api.tags.BadTagAttributeException;
+import com.zarterstein.magid.api.tags.MagidAttribute;
 import com.zarterstein.magid.api.tags.MagidXmlTag;
 import com.zarterstein.magid.api.tags.SemanticType;
+import com.zarterstein.magid.api.tags.StoryNames;
 import com.zarterstein.magid.api.tags.TagElement;
 import com.zarterstein.magid.api.tags.TagException;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
@@ -22,6 +24,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+
+import static com.zarterstein.magid.api.tags.AttributeRequired.SOMETIMES;
+import static com.zarterstein.magid.api.tags.AttributeRequired.YES;
+import static com.zarterstein.magid.api.tags.AttributeUse.WRITES;
 
 /**
  * {@code <olla-filter>}: a model reads the player's input and shows or hides the scene's choices by it.
@@ -67,6 +73,14 @@ import java.util.Set;
  * @author JavaDocs: Claude Code (Model: claude-opus-5-5)
  */
 @MagidXmlTag(target = "filter", types = {SemanticType.DYNAMIC_GENERATOR})
+@MagidAttribute(name = "target", on = "for-choice", required = YES, refersTo = StoryNames.CHOICE_ADDRESS,
+                description = "The choice to show or hide: its key, or key@scene for another scene's")
+@MagidAttribute(name = "show-when", on = "for-choice", required = SOMETIMES,
+                description = "When the model shows the choice, in plain words; this, hide-when or both")
+@MagidAttribute(name = "hide-when", on = "for-choice", required = SOMETIMES,
+                description = "When the model hides the choice, in plain words; this, show-when or both")
+@MagidAttribute(name = "receiver", on = "for-choice", refersTo = StoryNames.SYMBOL, use = WRITES, evaluated = false,
+                description = "A symbol that gets how many choices the filter opened, closed and left alone")
 public class FilterTag extends AbstractRuleBasedDecisionTag{
 
     /** The first letter of a question's key ({@code c1}, {@code c2}, …). */

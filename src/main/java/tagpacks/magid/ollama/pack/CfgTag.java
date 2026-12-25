@@ -14,6 +14,16 @@ import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.zarterstein.magid.api.tags.AttributeRequired.YES;
+import static com.zarterstein.magid.api.tags.AttributeType.DECIMAL;
+import static com.zarterstein.magid.api.tags.AttributeType.DURATION;
+import static com.zarterstein.magid.api.tags.AttributeType.INTEGER;
+import static com.zarterstein.magid.api.tags.AttributeType.ONE_OF;
+import static com.zarterstein.magid.api.tags.AttributeType.SWITCH;
+import static com.zarterstein.magid.api.tags.AttributeType.URL;
+import static com.zarterstein.magid.api.tags.AttributeUse.DEFINES;
+import static com.zarterstein.magid.api.tags.AttributeUse.WRITES;
+
 /**
  * {@code <olla-cfg url="…" model="…" [id="…"] [guideline="…"] [stash-in="story|caller"] [timeout="…"]
  * [max-retries="…"] [temperature="…"] [api-key="…"] [required="yes|no"] [receiver="…"]/>}: configures an Ollama model (a chat model and its streaming twin, a decision
@@ -189,6 +199,25 @@ import java.util.regex.Pattern;
  * @author Refactoring: Claude Code (agentic refactoring)
  */
 @MagidXmlTag(target = "cfg", types = {SemanticType.DYNAMIC_GENERATOR})
+@MagidAttribute(name = "url", required = YES, type = URL, description = "The Ollama server, e.g. http://localhost:11434")
+@MagidAttribute(name = "model", required = YES, description = "The model's name on that server, e.g. llama3")
+@MagidAttribute(name = "id", refersTo = "model", use = DEFINES,
+                description = "The name other tags use for this model; without it, the default model")
+@MagidAttribute(name = "guideline", description = "What every request to this model is told first")
+@MagidAttribute(name = "stash-in", type = ONE_OF, values = {"story", "caller"}, defaultValue = "story",
+                description = "Keep the model for this story, or for the player from session to session")
+@MagidAttribute(name = "timeout", type = DURATION,
+                description = "How long a request may take, e.g. 2s, 500ms or 1m; without it, the pack's setting")
+@MagidAttribute(name = "max-retries", type = INTEGER,
+                description = "How often a failed request is sent again; without it, the pack's setting")
+@MagidAttribute(name = "temperature", type = DECIMAL,
+                description = "How freely the model words its replies, from 0 up; without it, the model's own")
+@MagidAttribute(name = "api-key", refersTo = StoryNames.SETTING,
+                description = "The name of the server's setting that holds the key, never the key itself")
+@MagidAttribute(name = "required", type = SWITCH, defaultValue = "no",
+                description = "Stop the story if the model can't be used")
+@MagidAttribute(name = "receiver", refersTo = StoryNames.SYMBOL, use = WRITES, evaluated = false,
+                description = "A symbol that gets the model's status, e.g. OK or NOT_FOUND")
 public class CfgTag extends MagidTag {
     private static final Logger logger = Logger.getLogger(CfgTag.class.getName());
     /**

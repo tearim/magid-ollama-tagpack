@@ -38,6 +38,13 @@ import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.zarterstein.magid.api.tags.AttributeRequired.SOMETIMES;
+import static com.zarterstein.magid.api.tags.AttributeRequired.YES;
+import static com.zarterstein.magid.api.tags.AttributeType.DECIMAL;
+import static com.zarterstein.magid.api.tags.AttributeType.ONE_OF;
+import static com.zarterstein.magid.api.tags.AttributeType.SWITCH;
+import static com.zarterstein.magid.api.tags.AttributeUse.WRITES;
+
 /**
  * What the pack's decision tags share ({@code <olla-select>}: {@link SelectTag}; {@code <olla-filter>}:
  * {@link FilterTag}): a model judges an input by the author's rule, and its answers go into symbols.
@@ -85,6 +92,35 @@ import java.util.regex.Pattern;
  *         lambda fields)
  * @author JavaDocs: Claude Code (Model: claude-opus-5-5)
  */
+@MagidAttribute(name = "input", required = YES, description = "The text the model judges, usually what the player typed")
+@MagidAttribute(name = "rule", required = SOMETIMES,
+                description = "What the model decides, in plain words; or an <olla-rule> inside the tag, not both")
+@MagidAttribute(name = "model-id", refersTo = "model",
+                description = "The id of the <olla-cfg> whose model decides; without it, the default model")
+@MagidAttribute(name = "time-receiver", refersTo = StoryNames.SYMBOL, use = WRITES, evaluated = false,
+                description = "A symbol that gets how long the model took, in milliseconds")
+@MagidAttribute(name = "debug-info", type = SWITCH, defaultValue = "no",
+                description = "On a dev server: log the request, the time and the model's answer")
+@MagidAttribute(name = "debug-receiver", refersTo = StoryNames.SYMBOL, use = WRITES, evaluated = false,
+                description = "With debug-info, on a dev server: a symbol that gets the time and the model's answer")
+@MagidAttribute(name = "name", on = "flag", required = YES,
+                description = "The flag's name, its own within the tag")
+@MagidAttribute(name = "when", on = "flag", required = YES, description = "When the flag is true, in plain words")
+@MagidAttribute(name = "receiver", on = "flag", required = YES, refersTo = StoryNames.SYMBOL, use = WRITES,
+                evaluated = false, description = "The symbol that gets true or false")
+@MagidAttribute(name = "name", on = "assess", required = YES,
+                description = "The assessment's name, its own within the tag")
+@MagidAttribute(name = "ask", on = "assess", required = YES, description = "The question the model answers")
+@MagidAttribute(name = "receiver", on = "assess", required = YES, refersTo = StoryNames.SYMBOL, use = WRITES,
+                evaluated = false, description = "The symbol that gets the answer")
+@MagidAttribute(name = "one-of", on = "assess", required = SOMETIMES, separator = ",",
+                description = "The answers allowed, at least two; without it, min and max")
+@MagidAttribute(name = "min", on = "assess", required = SOMETIMES, type = DECIMAL,
+                description = "Without one-of: the lowest number the answer may be")
+@MagidAttribute(name = "max", on = "assess", required = SOMETIMES, type = DECIMAL,
+                description = "Without one-of: the highest number the answer may be, above min")
+@MagidAttribute(name = "type", on = "assess", type = ONE_OF, values = {"int", "float"}, defaultValue = "int",
+                description = "With min and max: a whole number, or any number")
 public abstract class AbstractRuleBasedDecisionTag extends MagidTag {
 
     protected static final Logger logger = Logger.getLogger(AbstractRuleBasedDecisionTag.class.getName());

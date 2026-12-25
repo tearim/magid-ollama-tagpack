@@ -6,6 +6,9 @@ import tagpacks.magid.ollama.pack.utilities.Utilities;
 import java.util.Map;
 import java.util.logging.Logger;
 
+import static com.zarterstein.magid.api.tags.AttributeRequired.YES;
+import static com.zarterstein.magid.api.tags.AttributeType.URL;
+
 /**
  * {@code <olla-reset-model-info for-url="…"/>}: asks an Ollama server again which models it has. Use it for a model
  * that was pulled, or a server that came up, after the session first asked.
@@ -26,6 +29,8 @@ import java.util.logging.Logger;
  * @author JavaDocs: Claude Code (Model: claude-opus-5-5)
  */
 @MagidXmlTag(target = "reset-model-info", types = {SemanticType.DYNAMIC_GENERATOR})
+@MagidAttribute(name = "for-url", required = YES, type = URL,
+                description = "The Ollama server to ask again which models it has")
 public class ResetModelInfoTag extends MagidTag {
     private static final Logger logger = Logger.getLogger(ResetModelInfoTag.class.getName());
 

@@ -453,6 +453,14 @@ class ReplyTagTest {
     }
 
     @Test
+    void streamFalseWaitsForTheWholeAnswer() {
+        aChatModel();
+        kit.stream = new TagTestKit.RecordingStream();
+
+        assertEquals("The wine cellar, madam.", reply(attributes("request", REQUEST, "stream", "false")));
+    }
+
+    @Test
     void streamNoLeavesTheStreamUntouched() {
         aChatModel();
         kit.stream = new TagTestKit.RecordingStream();

@@ -248,7 +248,8 @@ final class TagTestKit {
                     case "pluginProps" -> PluginPropsInterface.NONE;
                     case "pluginResources" -> PluginResources.NONE;
                     case "isDevMode" -> devMode;
-                    case "isEnabled" -> "yes".equalsIgnoreCase((String) args[0]) || "true".equalsIgnoreCase((String) args[0]);
+                    case "isEnabled" -> args[0] != null && java.util.Set.of("yes", "true", "1", "enabled")
+                            .contains(((String) args[0]).strip().toLowerCase(java.util.Locale.ROOT));
                     case "hasProcessingType" -> false;
                     case "evaluator" -> PLAIN_TEXT;
                     case "symbols" -> pinax;

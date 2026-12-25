@@ -12,6 +12,10 @@ import tagpacks.magid.ollama.pack.utilities.Utilities;
 
 import java.util.*;
 
+import static com.zarterstein.magid.api.tags.AttributeRequired.YES;
+import static com.zarterstein.magid.api.tags.AttributeType.SWITCH;
+import static com.zarterstein.magid.api.tags.AttributeUse.WRITES;
+
 /**
  * {@code <olla-select>}: a model reads the player's input and picks one of the author's options; the option's value
  * goes into a symbol, and the story acts on it.
@@ -38,7 +42,8 @@ import java.util.*;
  * <ul>
  *   <li>{@code value}: what goes into {@code receiver} when the model picks this option; each value once;</li>
  *   <li>{@code when}: when the option fits, in plain words;</li>
- *   <li>{@code default="yes"}: the option the model is told to pick when it is unsure; at most one.</li>
+ *   <li>{@code default="yes"} (Magid's yes/no rule): the option the model is told to pick when it is unsure; at
+ *   most one.</li>
  * </ul>
  * <p>
  * It runs in an action or {@code <on-entry>} and prints nothing. If the answer can't be used, no symbol is written
@@ -52,6 +57,13 @@ import java.util.*;
  * @author JavaDocs: Claude Code (Model: claude-opus-5-5)
  */
 @MagidXmlTag(target = "select", types = {SemanticType.DYNAMIC_GENERATOR})
+@MagidAttribute(name = "receiver", required = YES, refersTo = StoryNames.SYMBOL, use = WRITES, evaluated = false,
+                description = "The symbol that gets the value of the option the model picks")
+@MagidAttribute(name = "value", on = "option", required = YES,
+                description = "What goes into the receiver when the model picks this option")
+@MagidAttribute(name = "when", on = "option", required = YES, description = "When the option fits, in plain words")
+@MagidAttribute(name = "default", on = "option", type = SWITCH, defaultValue = "no",
+                description = "The option the model picks when it is unsure; at most one")
 public class SelectTag extends AbstractRuleBasedDecisionTag {
 
     /** The option marked {@code default}; empty if none. */
@@ -170,7 +182,7 @@ public class SelectTag extends AbstractRuleBasedDecisionTag {
     private void readOption(TagElement el) {
         String value = evaluated(el, "value");
         String isDefault = evaluated(el, "default");
-        if ( isDefault.equalsIgnoreCase("yes") || isDefault.equalsIgnoreCase("true") ) {
+        if (tagContext.isEnabled(isDefault.strip())) {
             if ( !defaultOption.isEmpty() ) {
                 throw new BadTagAttributeException(el, "default", "only one option may be the default");
             }

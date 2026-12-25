@@ -22,6 +22,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
 
+import static com.zarterstein.magid.api.tags.AttributeRequired.YES;
+import static com.zarterstein.magid.api.tags.AttributeType.DECIMAL;
+import static com.zarterstein.magid.api.tags.AttributeType.SWITCH;
+
 /**
  * {@code <olla-reply>}: asks a model configured by {@code <olla-cfg>} and prints its answer.
  * <pre>{@code
@@ -43,7 +47,8 @@ import java.util.logging.Logger;
  *   its answer is empty or cut off); without it, nothing. The error goes to the log;</li>
  *   <li>{@code temperature}: how freely this reply is worded, a number from 0 up (0: the most likely answer every
  *   time); without it, or with a value that isn't such a number (logged), the model's ({@code <olla-cfg>});</li>
- *   <li>{@code stream="no"}: wait for the whole answer even when the client takes streamed texts.</li>
+ *   <li>{@code stream="no"}: wait for the whole answer even when the client takes streamed texts. Magid's yes/no
+ *   rule: written, only {@code yes}, {@code true}, {@code 1} and {@code enabled} stream.</li>
  * </ul>
  * <p>
  * When the client takes streamed texts, the answer arrives word by word after the scene ({@link ReplyStreamHandler});
@@ -60,6 +65,17 @@ import java.util.logging.Logger;
  * @author Refactoring: Claude Code (agentic refactoring)
  */
 @MagidXmlTag(target = "reply", types = {SemanticType.TEXT_GENERATOR, SemanticType.DYNAMIC_GENERATOR})
+@MagidAttribute(name = "request", required = YES, description = "What the model is asked")
+@MagidAttribute(name = "persona", refersTo = "persona",
+                description = "The id of an <olla-persona>: the role the model answers in")
+@MagidAttribute(name = "model-id", refersTo = "model",
+                description = "The id of the <olla-cfg> whose model answers; without it, the default model")
+@MagidAttribute(name = "warm-up", description = "What a streamed reply shows until the model's first words")
+@MagidAttribute(name = "fallback", description = "What the reply shows if the model can't answer; without it, nothing")
+@MagidAttribute(name = "temperature", type = DECIMAL,
+                description = "How freely this reply is worded, from 0 up; without it, the model's")
+@MagidAttribute(name = "stream", type = SWITCH, defaultValue = "yes",
+                description = "no: wait for the whole answer, even where the reader's client takes streamed texts")
 public class ReplyTag extends MagidTag {
     private static Logger logger = Logger.getLogger(ReplyTag.class.getName());
     /**
@@ -135,7 +151,7 @@ public class ReplyTag extends MagidTag {
         TagStream stream = null;
         try {
             // Everything the stream's handler needs is read above: it runs on langchain4j's thread, apart from the story.
-            if (!"no".equalsIgnoreCase(getAttributeAsString(Constants.STREAM_ATTR).strip()) && allowStreaming) {
+            if ((!element.hasAttribute(Constants.STREAM_ATTR) || tagContext.isEnabled(getAttributeAsString(Constants.STREAM_ATTR).strip())) && allowStreaming) {
                 StreamingChatModel streamingModel = Utilities.getStreamingModel(tagContext, modelId);
                 if (streamingModel != null) {
                     stream = tagContext.streams().open();

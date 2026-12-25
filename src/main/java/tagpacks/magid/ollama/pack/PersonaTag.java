@@ -5,6 +5,9 @@ import com.zarterstein.magid.api.tags.*;
 
 import java.util.Map;
 
+import static com.zarterstein.magid.api.tags.AttributeRequired.YES;
+import static com.zarterstein.magid.api.tags.AttributeUse.DEFINES;
+
 /**
  * {@code <olla-persona id="…" rule="…"/>}: defines a persona, the role a model plays when
  * {@code <olla-reply persona="…">} asks it something.
@@ -25,6 +28,9 @@ import java.util.Map;
  * @author JavaDocs: Claude Code (Model: claude-opus-5-5)
  */
 @MagidXmlTag(target = "persona", types = {SemanticType.DYNAMIC_GENERATOR})
+@MagidAttribute(name = "id", required = YES, refersTo = "persona", use = DEFINES, evaluated = false,
+                description = "The persona's name, which <olla-reply persona> picks")
+@MagidAttribute(name = "rule", required = YES, description = "The role the model plays, in plain words")
 public class PersonaTag extends MagidTag {
 
     /**
